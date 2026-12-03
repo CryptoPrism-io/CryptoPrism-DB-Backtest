@@ -17,7 +17,10 @@ Definitions (ruling R8):
 - fwd_vol_30 = std of daily log returns in (t, t+30] (exact 1-day steps only,
   as in features.py), at least 20 returns.
 - last_row_days_180 = days from t to L (L as above); NaN when t+180 > as_of.
-- fwd_return_90 = close of the last row with date <= t+90, over close_t, minus 1.
+- fwd_return_90 = close of the last row with date <= t+90, over close_t, minus 1;
+  NaN when no row exists in (t, t+90].
+- death_by_silence / death_by_volume: the two causes of death_180, for reporting
+  (both can be true); unknown when death_180 is.
 """
 import numpy as np
 import pandas as pd
@@ -26,6 +29,7 @@ VOLUME_FLOOR_USD = 10_000
 OUT_COLS = [
     "fwd_max_drawdown_90", "crash", "death_180", "left_list_180",
     "fwd_vol_30", "fwd_return_90", "last_row_days_180",
+    "death_by_silence", "death_by_volume",
 ]
 _MIN_VOL_ROWS = 20
 _MIN_RET_ROWS = 20
@@ -136,7 +140,7 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     # fwd_return_90
     last90 = np.searchsorted(key, key + 90, side="right") - 1
     ret90 = close[last90] / close - 1.0
-    ret90[day + 90 > asof] = np.nan
+    ret90[(day + 90 > asof) | (last90 == idx)] = np.nan
 
     # fwd_vol_30
     ret = np.full(n, np.nan)
@@ -150,7 +154,8 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     left = day[L] <= day + 150
     peak = _trailing_peak(sid, day, close, 180)
     silence = left & (close[L] < 0.2 * peak[L])
-    death = silence | _volume_death(sid, day, volume)
+    low_volume = _volume_death(sid, day, volume)
+    death = silence | low_volume
     left_list = left & ~death
     unknown = day + 180 > asof
     last_days = (day[L] - day).astype(float)
@@ -159,6 +164,10 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     left_b = pd.array(left_list, dtype="boolean")
     death_b[unknown] = pd.NA
     left_b[unknown] = pd.NA
+    silence_b = pd.array(silence, dtype="boolean")
+    volume_b = pd.array(low_volume, dtype="boolean")
+    silence_b[unknown] = pd.NA
+    volume_b[unknown] = pd.NA
 
     return pd.DataFrame(
         {
@@ -171,5 +180,7 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
             "fwd_vol_30": fvol,
             "fwd_return_90": ret90,
             "last_row_days_180": last_days,
+            "death_by_silence": silence_b,
+            "death_by_volume": volume_b,
         }
     )

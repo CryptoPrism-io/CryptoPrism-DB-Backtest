@@ -214,3 +214,51 @@ def test_last_row_days_180_is_unknown_past_as_of():
     days = np.arange(0, 101)
     r = row_t(labels(frame(days, np.full(101, 100.0)), T0 + pd.Timedelta(days=100)))
     assert pd.isna(r.last_row_days_180)
+
+
+def _fall_then_silence(last_offset):
+    # rows t .. t+last_offset, the last close 15% of the peak, then no rows
+    days = np.arange(0, last_offset + 1)
+    closes = np.full(len(days), 100.0)
+    closes[-1] = 15.0
+    return labels(frame(days, closes), AS_OF)
+
+
+def test_silence_death_boundary_l_at_t_plus_150_vs_151():
+    at150 = row_t(_fall_then_silence(150))
+    assert at150.death_180 and at150.death_by_silence and not at150.left_list_180
+    at151 = row_t(_fall_then_silence(151))
+    assert not at151.death_180 and not at151.death_by_silence and not at151.left_list_180
+
+
+def test_death_is_known_when_t_plus_180_equals_as_of():
+    out = labels(frame(np.arange(0, 61), np.r_[np.full(60, 100.0), 15.0]), T0 + pd.Timedelta(days=180))
+    assert row_t(out).death_180
+    out = labels(frame(np.arange(0, 61), np.r_[np.full(60, 100.0), 15.0]), T0 + pd.Timedelta(days=179))
+    assert pd.isna(row_t(out).death_180)
+
+
+def _low_run(n_low):
+    # high rows t..t+39, n_low low-volume rows from t+100, high rows again t+160..t+200
+    days = np.r_[np.arange(0, 40), np.arange(100, 100 + n_low), np.arange(160, 201)]
+    vol = np.where((days >= 100) & (days < 100 + n_low), 100.0, 1e6)
+    return row_t(labels(frame(days, np.full(len(days), 100.0), vol), AS_OF))
+
+
+def test_volume_window_boundary_19_vs_20_rows():
+    assert not _low_run(19).death_180
+    r = _low_run(20)
+    assert r.death_180 and r.death_by_volume and not r.death_by_silence
+
+
+def test_death_causes_are_reported_and_unknown_past_as_of():
+    out = labels(frame(np.arange(0, 61), np.r_[np.full(60, 100.0), 15.0]), T0 + pd.Timedelta(days=100))
+    r = row_t(out)
+    assert pd.isna(r.death_by_silence) and pd.isna(r.death_by_volume)
+    assert str(out.death_by_volume.dtype) == "boolean"
+
+
+def test_fwd_return_90_is_nan_when_no_row_follows_within_90_days():
+    days = np.r_[0, np.arange(91, 200)]
+    r = row_t(labels(frame(days, np.full(len(days), 100.0)), AS_OF))
+    assert np.isnan(r.fwd_return_90)
