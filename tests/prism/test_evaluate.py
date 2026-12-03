@@ -224,3 +224,51 @@ def test_daily_deciles_and_year_mean():
     assert r.death_rate_top == pytest.approx(0.5)  # grades 9,10 -> one died
     assert r.death_rate_bottom == pytest.approx(0.0)
     assert r.spearman_grade_vs_fwd_dd == pytest.approx(-1.0)
+
+
+def test_stable_is_na_not_false_when_a_median_is_nan():
+    r = wins(results(NINE, NINE, np.nan, 5.0), "M1")
+    assert r["stable"] is pd.NA and r["wins"] is False
+    from prism.research import wins_since
+    r2 = wins_since(results(NINE, NINE, np.nan, 5.0), "M1", 2019, 5)
+    assert r2["stable"] is pd.NA and r2["wins"] is False
+
+
+def test_death_auc_by_cause_and_above_the_floor():
+    class Ident:
+        needs_training = False
+        name = "I"
+
+        def fit(self, train):
+            return self
+
+        def score(self, frame):
+            out = frame[["slug", "date"]].copy()
+            out["grade"] = frame["momentum"].to_numpy()
+            out["confidence"] = 1.0
+            out["contributions"] = [{}] * len(frame)
+            return out
+
+    # grades 0..5: silence deaths at 0 and 1, a volume death at 5, survivors at 2, 3, 4
+    n = 6
+    df = pd.DataFrame({"slug": [f"c{i}" for i in range(n)], "date": pd.Timestamp("2019-05-01")})
+    for p in PART_NAMES:
+        df[p] = 50.0
+    df["excluded"] = False
+    df["momentum"] = np.arange(n, dtype=float)
+    df["risk_adjusted_return"] = 0.0
+    sil = [True, True, False, False, False, False]
+    vol = [False, False, False, False, False, True]
+    df["death_by_silence"] = pd.array(sil, dtype="boolean")
+    df["death_by_volume"] = pd.array(vol, dtype="boolean")
+    df["death_180"] = pd.array([a or b for a, b in zip(sil, vol)], dtype="boolean")
+    df["crash"] = pd.array([False] * n, dtype="boolean")
+    df["fwd_max_drawdown_90"] = 0.0
+    # c1 (a silence death) is under twice the floor on day t
+    df["dollar_volume_30"] = [1e6, 15_000.0, 1e6, 1e6, 1e6, 1e6]
+    r = walk_forward(df, [Ident()], years=[2019]).iloc[0]
+    assert r.auc_death_silence == pytest.approx(1.0)
+    assert r.auc_death_volume == pytest.approx(0.0)
+    assert r.auc_death_above_floor == pytest.approx(r.auc_death)
+    # without c1: deaths c0 (grade 0) and c5 (grade 5) vs survivors 2, 3, 4 -> AUC 0.5
+    assert r.auc_death_above_2x_floor == pytest.approx(0.5)

@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from prism.grade import day_pct
+from prism.labels import VOLUME_FLOOR_USD
 from prism.methods import LABEL_DAYS
 
 DECILE = 0.10
@@ -19,7 +20,14 @@ WIN_YEARS = 6
 DAILY_METRICS = [
     "crash_rate_bottom", "crash_rate_top", "death_rate_bottom", "death_rate_top",
     "spearman_grade_vs_fwd_dd", "auc_crash", "auc_death",
+    # R19 robustness, from the same grades:
+    "auc_death_above_floor",     # rows whose trailing 30-day median volume on day t >= the floor
+    "auc_death_above_2x_floor",  # the same at twice the floor (report only, not tuned)
+    "auc_death_silence",         # silence deaths vs no death (volume-only deaths left out)
+    "auc_death_volume",          # volume deaths vs no death (silence-only deaths left out)
 ]
+LABEL_COLUMNS = ["crash", "death_180", "fwd_max_drawdown_90",
+                 "death_by_silence", "death_by_volume", "dollar_volume_30"]
 COLUMNS = ["method", "year", *DAILY_METRICS, "median_daily_rank_change", "n_coins", "n_days"]
 
 
@@ -53,15 +61,35 @@ def _outcome(day: pd.DataFrame, col: str) -> tuple[float, float, float]:
     return (*_tail_rates(grade, label), _auc(grade, label))
 
 
+def _death_auc(day: pd.DataFrame, rows: pd.Series | None = None, cause: str | None = None) -> float:
+    """Death AUC on a subset of rows (`rows`), or for one cause: that cause vs no death."""
+    d = day[day["grade"].notna() & _known(day["death_180"])]
+    if rows is not None:
+        d = d[rows.reindex(d.index, fill_value=False)]
+    if cause is not None:
+        if cause not in d:
+            return np.nan
+        died = d["death_180"].astype(bool)
+        d = d[~died | d[cause].astype(bool)]
+    if d.empty:
+        return np.nan
+    return _auc(d["grade"].to_numpy(float), d["death_180"].astype(float).to_numpy())
+
+
 def _daily(day: pd.DataFrame) -> dict:
     cb, ct, ac = _outcome(day, "crash")
     db, dt, ad = _outcome(day, "death_180")
     d = day[day["grade"].notna() & day["fwd_max_drawdown_90"].notna()]
     rho = d["grade"].rank().corr(d["fwd_max_drawdown_90"].rank()) if len(d) > 2 else np.nan
+    dv = day["dollar_volume_30"] if "dollar_volume_30" in day else None
     return {
         "crash_rate_bottom": cb, "crash_rate_top": ct,
         "death_rate_bottom": db, "death_rate_top": dt,
         "spearman_grade_vs_fwd_dd": rho, "auc_crash": ac, "auc_death": ad,
+        "auc_death_above_floor": np.nan if dv is None else _death_auc(day, dv >= VOLUME_FLOOR_USD),
+        "auc_death_above_2x_floor": np.nan if dv is None else _death_auc(day, dv >= 2 * VOLUME_FLOOR_USD),
+        "auc_death_silence": _death_auc(day, cause="death_by_silence"),
+        "auc_death_volume": _death_auc(day, cause="death_by_volume"),
     }
 
 
@@ -85,7 +113,7 @@ def _year_row(name: str, year: int, scored: pd.DataFrame) -> dict:
 
 def walk_forward(panel: pd.DataFrame, methods, years=range(2018, 2027)) -> pd.DataFrame:
     """One row per (method, year). Each method is fitted once per year, on the same panel."""
-    labels = panel[["slug", "date", "crash", "death_180", "fwd_max_drawdown_90"]]
+    labels = panel[["slug", "date", *[c for c in LABEL_COLUMNS if c in panel]]]
     rows = []
     for year in years:
         cutoff = train_cutoff(year)
@@ -108,13 +136,21 @@ def _beaten(m: pd.DataFrame, b: pd.DataFrame, col: str) -> int:
     return int((both[f"{col}_m"] > both[f"{col}_b"]).sum())
 
 
-def wins(results: pd.DataFrame, method: str, baseline: str = "M0") -> dict:
-    """Win = beats the baseline's AUC in >= 6 years on both outcomes, and is at least as stable."""
+def wins(results: pd.DataFrame, method: str, baseline: str = "M0", min_years: int = WIN_YEARS) -> dict:
+    """Win = beats the baseline's AUC in >= min_years years on both outcomes, and is at least as stable."""
     m = results[results["method"] == method]
     b = results[results["method"] == baseline]
     crash, death = _beaten(m, b, "auc_crash"), _beaten(m, b, "auc_death")
-    stable = bool(m["median_daily_rank_change"].median() <= b["median_daily_rank_change"].median())
+    stable = _stable(m, b)
     return {
         "years_beaten_crash": crash, "years_beaten_death": death, "stable": stable,
-        "wins": bool(crash >= WIN_YEARS and death >= WIN_YEARS and stable),
+        "wins": bool(crash >= min_years and death >= min_years and stable is True),
     }
+
+
+def _stable(m: pd.DataFrame, b: pd.DataFrame):
+    """True / False, or pd.NA when either median rank change is unknown (never a silent False)."""
+    mm, bm = m["median_daily_rank_change"].median(), b["median_daily_rank_change"].median()
+    if pd.isna(mm) or pd.isna(bm):
+        return pd.NA
+    return bool(mm <= bm)
