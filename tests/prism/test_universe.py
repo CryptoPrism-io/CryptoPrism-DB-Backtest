@@ -58,3 +58,11 @@ def test_symbol_tie_is_broken_deterministically():
 def test_giggle_fund_is_a_real_coin_but_other_funds_stay_excluded():
     assert not is_excluded("giggle-fund", "GIGGLE")
     assert is_excluded("some-money-market-fund", "SMMF")
+
+
+def test_neural_named_tokens_are_not_euro_coins_but_euro_coins_stay_excluded():
+    # "EUR" inside NEURAL / NEUR / NEURA is a substring match, not a euro peg
+    assert not is_excluded("neuralai", "NEURAL")
+    assert not is_excluded("neur-sh", "NEUR")
+    assert not is_excluded("neurahub", "NEURA")
+    assert is_excluded("euro-coin", "EURC")

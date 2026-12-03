@@ -36,9 +36,13 @@ WRAPPED_SYMBOLS = {
 
 _STABLE_SYMBOLS = {"DAI", "FRAX", "BUSD", "GUSD", "LUSD", "MIM"}
 
-# Real coins whose id happens to match an RWA substring rule. Each entry needs a reason.
+# Real coins that an RWA substring rule (id or symbol) catches by name only. Each entry needs a reason.
 NOT_RWA_IDS = {
     "giggle-fund",  # GIGGLE: a traded token (median volume ~$20M), not a fund; matched "-fund" by name only
+    # AI-themed tokens whose symbols contain "EUR" (NEUR-al); none is a euro coin.
+    "neuralai",  # NEURAL
+    "neur-sh",   # NEUR
+    "neurahub",  # NEURA
 }
 
 
@@ -58,8 +62,10 @@ def _is_rwa(slug: str, symbol: str) -> bool:
     if slug in RWA_IDS:
         return True
     i = _text(slug).lower()
+    if i in NOT_RWA_IDS:
+        return False
     # "tokenised" and "xstock" are additions, not in the TS file.
-    if i not in NOT_RWA_IDS and any(k in i for k in ("tokenized", "tokenised", "xstock", "-fund", "swap-fund", "heloc", "treasury")):
+    if any(k in i for k in ("tokenized", "tokenised", "xstock", "-fund", "swap-fund", "heloc", "treasury")):
         return True
     return "EUR" in _text(symbol).upper()
 
