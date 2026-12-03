@@ -1,0 +1,20 @@
+{
+ "runtimes_s": {
+  "M0Baseline": 36.08703804016113,
+  "M1Equal": 93.89740490913391,
+  "owner_m2": 62.63103699684143,
+  "M3Logistic": 98.70541620254517,
+  "M4Boosted": 100.69872879981995,
+  "M5Survival": 260.2527048587799,
+  "single:Durability": 84.69931101799011,
+  "single:Momentum": 74.23762369155884,
+  "single:Drawdown": 75.96721696853638,
+  "single:Tail risk": 62.423980951309204,
+  "single:Volatility": 62.37895607948303,
+  "single:Liquidity": 62.449995040893555,
+  "single:Risk-adjusted return": 61.48611402511597,
+  "single:On-chain health": 42.009862184524536,
+  "single:News tone": 54.058836936950684
+ },
+ "failures": []
+}

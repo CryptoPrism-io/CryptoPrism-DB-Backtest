@@ -1,0 +1,10 @@
+# Prism Score research package. Python 3.12. Versions as installed 2026-12-03.
+# No lightgbm/xgboost: both fail to load on this Mac (no libomp, no Homebrew).
+# Use sklearn.ensemble.HistGradientBoosting* for gradient boosting instead.
+pandas==2.3.3
+numpy==2.5.5
+pyarrow==26.0.1
+scikit-learn==1.9.1
+lifelines==0.30.3
+pytest==9.2.0
+jupyter==1.1.1
