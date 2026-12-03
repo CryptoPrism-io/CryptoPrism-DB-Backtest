@@ -1,7 +1,7 @@
 """Walk-forward evaluation of grading methods and the win rule (R15).
 
 For each test year Y a method is fitted once on panel rows with date + 180 days
-< train_cutoff(Y) (so no label window reaches the test year), then scores the whole
+< train_cutoff(Y) = 1 Jan Y (so no label window reaches the test year), then scores the whole
 year in one call. Metrics are computed per day, using only rows with a grade and a
 known label for that outcome, and the year value is the mean over the days that
 have the metric. Stability is the median |percentile-rank change| of coins graded
@@ -23,7 +23,8 @@ COLUMNS = ["method", "year", *DAILY_METRICS, "median_daily_rank_change", "n_coin
 
 
 def train_cutoff(year: int) -> pd.Timestamp:
-    return pd.Timestamp(year=year, month=1, day=1) - pd.Timedelta(days=LABEL_DAYS)
+    """1 Jan of the test year (R20). The 180-day embargo is applied once, by the training filter."""
+    return pd.Timestamp(f"{year}-01-01")
 
 
 def _known(label: pd.Series) -> pd.Series:
@@ -89,6 +90,9 @@ def walk_forward(panel: pd.DataFrame, methods, years=range(2018, 2027)) -> pd.Da
         cutoff = train_cutoff(year)
         train = panel[panel["date"] + pd.Timedelta(days=LABEL_DAYS) < cutoff].copy()
         train.attrs["cutoff"] = cutoff
+        if train.empty and any(getattr(m, "needs_training", True) for m in methods):
+            raise ValueError(f"no training rows for test year {year}: every row has date + "
+                             f"{LABEL_DAYS} days >= {cutoff.date()}")
         test = panel[panel["date"].dt.year == year]
         for method in methods:
             method.fit(train)

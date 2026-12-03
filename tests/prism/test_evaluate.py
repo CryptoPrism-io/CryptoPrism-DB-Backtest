@@ -24,7 +24,47 @@ NINE = [HI] * 9
 
 
 def test_embargo_keeps_label_windows_out_of_the_test_year():
-    assert train_cutoff(2019) == pd.Timestamp("2018-07-05")
+    # R20: the cutoff is 1 Jan of the test year; the 180-day gap comes from the training filter only.
+    assert train_cutoff(2019) == pd.Timestamp("2019-01-01")
+
+
+def test_last_training_date_is_180_days_before_the_test_year():
+    seen = []
+
+    class Spy:
+        name = "S"
+
+        def fit(self, train):
+            seen.append(train["date"].max())
+            return self
+
+        def score(self, frame):
+            return M1Equal().score(frame)
+
+    p = _panel(pd.date_range("2018-01-01", "2019-03-31"), n_coins=3)
+    walk_forward(p, [Spy()], years=[2019])
+    assert seen == [pd.Timestamp("2018-07-04")]  # 2018-07-04 + 180 days = 2018-12-31
+
+
+def test_empty_training_frame_raises_a_clear_error():
+    class NeedsTraining:
+        name = "N"
+
+        def fit(self, train):
+            return self
+
+        def score(self, frame):
+            return M1Equal().score(frame)
+
+    p = _panel(pd.date_range("2019-01-01", "2019-03-31"))
+    with pytest.raises(ValueError, match="no training rows"):
+        walk_forward(p, [NeedsTraining()], years=[2019])
+
+
+def test_unfitted_methods_run_without_training_rows():
+    p = _panel(pd.date_range("2019-01-01", "2019-03-31"))
+    r = walk_forward(p, [M0Baseline(), M1Equal()], years=[2019])
+    assert len(r) == 2
 
 
 def test_win_needs_six_of_nine_on_both_outcomes_and_stability():
@@ -101,6 +141,7 @@ def test_fitted_method_never_sees_rows_inside_the_embargo():
 
 def test_auc_direction_healthy_above_crashing_is_one():
     class Perfect:
+        needs_training = False
         name = "P"
 
         def fit(self, train):
@@ -120,6 +161,7 @@ def test_auc_direction_healthy_above_crashing_is_one():
 
 def test_stability_on_a_two_day_example():
     class Fixed:
+        needs_training = False
         name = "F"
 
         def fit(self, train):
@@ -153,6 +195,7 @@ def test_stability_on_a_two_day_example():
 def test_daily_deciles_and_year_mean():
     # one day, 10 coins graded 0..9 by M1-like spy; bottom = grade <= 10th pct
     class Ident:
+        needs_training = False
         name = "I"
 
         def fit(self, train):

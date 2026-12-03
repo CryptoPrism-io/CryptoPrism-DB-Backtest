@@ -136,6 +136,7 @@ def _graded_through_grade(day: pd.DataFrame, weights: dict) -> pd.DataFrame:
 class M0Baseline:
     """Today's formula from the raw DMV scores: 50 + (valuation + momentum) / 4. No re-rank."""
     name = "M0"
+    needs_training = False
 
     def fit(self, train: pd.DataFrame) -> "M0Baseline":
         return self
@@ -153,6 +154,7 @@ class M0Baseline:
 
 class M1Equal:
     name = "M1"
+    needs_training = False
 
     def fit(self, train: pd.DataFrame) -> "M1Equal":
         return self
@@ -163,6 +165,7 @@ class M1Equal:
 
 class M2Fixed:
     name = "M2"
+    needs_training = False
 
     def __init__(self, weights: dict[str, float]):
         self.weights = dict(weights)
