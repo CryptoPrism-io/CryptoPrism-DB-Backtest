@@ -25,30 +25,42 @@ RWA_IDS = {
 WRAPPED_IDS = {
     "wrapped-bitcoin", "weth", "staked-ether", "wrapped-steth",
     "wrapped-eeth", "coinbase-wrapped-btc", "wrapped-beacon-eth",
+    "rocket-pool-eth", "coinbase-wrapped-staked-eth", "mantle-staked-ether",
+    "jito-staked-sol", "marinade-staked-sol", "lido-staked-sol",
+    "wrapped-solana", "wrapped-bnb", "wrapped-avax",
 }
-WRAPPED_SYMBOLS = {"WBTC", "WETH", "STETH", "WSTETH", "WEETH", "CBBTC", "WBETH"}
+WRAPPED_SYMBOLS = {
+    "WBTC", "WETH", "STETH", "WSTETH", "WEETH", "CBBTC", "WBETH",
+    "RETH", "CBETH", "METH", "JITOSOL", "MSOL", "WSOL", "WBNB", "WAVAX",
+}
 
 _STABLE_SYMBOLS = {"DAI", "FRAX", "BUSD", "GUSD", "LUSD", "MIM"}
+
+
+def _text(value) -> str:
+    """Return value as a string; None, NaN and other non-strings become ''."""
+    return value if isinstance(value, str) else ""
 
 
 def _is_stablecoin(slug: str, symbol: str) -> bool:
     if slug in STABLECOIN_IDS:
         return True
-    s = (symbol or "").upper()
+    s = _text(symbol).upper()
     return "USD" in s or s in _STABLE_SYMBOLS
 
 
 def _is_rwa(slug: str, symbol: str) -> bool:
     if slug in RWA_IDS:
         return True
-    i = (slug or "").lower()
-    if any(k in i for k in ("tokenized", "-fund", "swap-fund", "heloc", "treasury")):
+    i = _text(slug).lower()
+    # "tokenised" and "xstock" are additions, not in the TS file.
+    if any(k in i for k in ("tokenized", "tokenised", "xstock", "-fund", "swap-fund", "heloc", "treasury")):
         return True
-    return "EUR" in (symbol or "").upper()
+    return "EUR" in _text(symbol).upper()
 
 
 def _is_wrapped(slug: str, symbol: str) -> bool:
-    return slug in WRAPPED_IDS or (symbol or "").upper() in WRAPPED_SYMBOLS
+    return slug in WRAPPED_IDS or _text(symbol).upper() in WRAPPED_SYMBOLS
 
 
 def is_excluded(slug: str, symbol: str) -> bool:
