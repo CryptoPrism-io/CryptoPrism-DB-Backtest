@@ -13,6 +13,7 @@ PART_NAMES = [
 CORE_RULE = "(Durability or Drawdown) and Liquidity and (Volatility or Tail risk)"
 
 CARRY_DAYS = 21
+NEWS_CARRY_DAYS = 7
 ID_TO_SLUG = {"binancecoin": "bnb", "ripple": "xrp"}
 ONCHAIN_SCORES = ["overall", "network_activity", "whale_behavior", "holder_conviction", "usage_growth"]
 NEWS_FIELDS = ["news_sentiment_1d", "news_sentiment_3d", "news_sentiment_7d", "news_volume_zscore_1d"]
@@ -79,7 +80,8 @@ def extra_parts(onchain: pd.DataFrame, news: pd.DataFrame, days: pd.DataFrame, s
     oc["slug"] = oc["token_id"].map(lambda t: ID_TO_SLUG.get(t, t if t in slugs else None))
     unmatched = oc.loc[oc["slug"].isna(), "token_id"].nunique()
     oc = oc.dropna(subset=["slug"])
-    oc = oc[~(oc[ONCHAIN_SCORES] == 50.0).all(axis=1)]  # placeholder rows
+    # A placeholder row means "no reading that day": keep it as NaN so it blocks older scores.
+    oc["overall"] = oc["overall"].mask((oc[ONCHAIN_SCORES] == 50.0).all(axis=1))
     oc = (oc.groupby(["slug", "score_date"], as_index=False)["overall"].mean()
             .rename(columns={"score_date": "date", "overall": "onchain_health"})
             .sort_values("date"))
@@ -89,7 +91,10 @@ def extra_parts(onchain: pd.DataFrame, news: pd.DataFrame, days: pd.DataFrame, s
 
     nw = news.loc[~(news[NEWS_FIELDS] == 0.0).all(axis=1), ["slug", "date", "news_sentiment_7d"]]
     nw = nw.drop_duplicates(["slug", "date"], keep="last").rename(columns={"news_sentiment_7d": "news_tone"})
-    out = out.merge(nw, on=["slug", "date"], how="left")
+    nw["date"] = pd.to_datetime(nw["date"])
+    nw["slug"] = nw["slug"].astype(object)
+    out = pd.merge_asof(out.sort_values("date"), nw.sort_values("date"), on="date", by="slug",
+                        tolerance=pd.Timedelta(NEWS_CARRY_DAYS, unit="D"))
     out.attrs["onchain_unmatched"] = int(unmatched)
     return out[["slug", "date", "onchain_health", "news_tone"]]
 

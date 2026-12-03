@@ -174,3 +174,31 @@ def test_part_ranks_excludes_pegged_from_the_ranking():
     r = part_ranks(parts, uni).set_index("slug")
     assert r.Durability["b"] == 100 and r.Durability["a"] == 0
     assert np.isnan(r.Durability["usdt"])
+
+
+_NEWS_COLS = ["slug", "date", "news_sentiment_1d", "news_sentiment_3d",
+              "news_sentiment_7d", "news_volume_zscore_1d"]
+_OC_COLS = ["token_id", "score_date", "chain", "overall", "network_activity",
+            "whale_behavior", "holder_conviction", "usage_growth"]
+
+
+def test_news_is_carried_at_most_7_days():
+    news = pd.DataFrame({"slug": ["solana"], "date": [D], "news_sentiment_1d": [0.1],
+                         "news_sentiment_3d": [0.2], "news_sentiment_7d": [0.3],
+                         "news_volume_zscore_1d": [1.0]})
+    days = pd.DataFrame({"slug": "solana", "date": [D + pd.Timedelta(7, unit="D"), D + pd.Timedelta(8, unit="D")]})
+    extra = extra_parts(pd.DataFrame(columns=_OC_COLS), news, days, {"solana"}).set_index("date")
+    assert extra.news_tone[D + pd.Timedelta(7, unit="D")] == pytest.approx(0.3)
+    assert np.isnan(extra.news_tone[D + pd.Timedelta(8, unit="D")])
+
+
+def test_onchain_placeholder_blocks_older_score():
+    row = lambda d, v: {"token_id": "bitcoin", "score_date": D + pd.Timedelta(d, unit="D"), "chain": "x",
+                        "overall": v, "network_activity": v, "whale_behavior": v,
+                        "holder_conviction": v, "usage_growth": v}
+    onchain = pd.DataFrame([row(0, 70.0), row(7, 50.0)])
+    onchain.loc[0, "network_activity"] = 65.0
+    days = pd.DataFrame({"slug": "bitcoin", "date": [D + pd.Timedelta(d, unit="D") for d in (1, 9)]})
+    extra = extra_parts(onchain, pd.DataFrame(columns=_NEWS_COLS), days, {"bitcoin"}).set_index("date")
+    assert extra.onchain_health[D + pd.Timedelta(1, unit="D")] == 70
+    assert np.isnan(extra.onchain_health[D + pd.Timedelta(9, unit="D")])
