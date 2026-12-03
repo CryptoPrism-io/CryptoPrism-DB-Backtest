@@ -96,3 +96,12 @@ def bad_slug_count(frames: dict[str, pd.DataFrame]) -> pd.Series:
     """Rows per frame whose slug is NaN or one of the literal strings "NA", "null", "NaN", "None", ""."""
     literal = {"NA", "null", "NaN", "None", ""}
     return pd.Series({k: int(v["slug"].isna().sum() + v["slug"].isin(literal).sum()) for k, v in frames.items()})
+
+
+def wins_since(results: pd.DataFrame, method: str, first_year: int, min_years: int, baseline: str = "M0") -> dict:
+    """Sensitivity: the win rule on years >= first_year only, needing min_years beaten on both outcomes."""
+    from prism.evaluate import wins
+    sub = results[results["year"] >= first_year]
+    out = wins(sub, method, baseline)
+    out["wins"] = bool(out["years_beaten_crash"] >= min_years and out["years_beaten_death"] >= min_years and out["stable"])
+    return out

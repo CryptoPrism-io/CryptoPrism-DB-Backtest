@@ -21,3 +21,15 @@ def test_coverage_counts_only_graded_rows():
     cov = coverage_by_year(panel)
     assert cov["coins"].loc[2020, "graded_coins"] == 1
     assert cov["label_shares"].loc[2020, "crash"] == 1.0
+
+
+def test_wins_since_uses_only_later_years_and_its_own_threshold():
+    rows = []
+    for year in (2018, 2019, 2020):
+        rows.append({"method": "M0", "year": year, "auc_crash": .5, "auc_death": .5, "median_daily_rank_change": 6.0})
+        better = .4 if year == 2018 else .6
+        rows.append({"method": "M1", "year": year, "auc_crash": better, "auc_death": better, "median_daily_rank_change": 3.0})
+    from prism.research import wins_since
+    r = wins_since(pd.DataFrame(rows), "M1", 2019, 2)
+    assert r["years_beaten_crash"] == 2 and r["wins"]
+    assert not wins_since(pd.DataFrame(rows), "M1", 2018, 3)["wins"]
