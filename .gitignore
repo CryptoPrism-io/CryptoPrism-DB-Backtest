@@ -33,3 +33,6 @@ Thumbs.db
 
 # Claude Code settings (local)
 .claude/
+# Prism research outputs and venv
+data/prism/
+.venv-prism/
