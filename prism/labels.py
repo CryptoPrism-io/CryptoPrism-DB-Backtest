@@ -16,6 +16,7 @@ Definitions (ruling R8):
   death_180 = either; left_list_180 = L <= t+150 and not death_180.
 - fwd_vol_30 = std of daily log returns in (t, t+30] (exact 1-day steps only,
   as in features.py), at least 20 returns.
+- last_row_days_180 = days from t to L (L as above); NaN when t+180 > as_of.
 - fwd_return_90 = close of the last row with date <= t+90, over close_t, minus 1.
 """
 import numpy as np
@@ -24,7 +25,7 @@ import pandas as pd
 VOLUME_FLOOR_USD = 10_000
 OUT_COLS = [
     "fwd_max_drawdown_90", "crash", "death_180", "left_list_180",
-    "fwd_vol_30", "fwd_return_90",
+    "fwd_vol_30", "fwd_return_90", "last_row_days_180",
 ]
 _MIN_VOL_ROWS = 20
 _MIN_RET_ROWS = 20
@@ -152,6 +153,8 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     death = silence | _volume_death(sid, day, volume)
     left_list = left & ~death
     unknown = day + 180 > asof
+    last_days = (day[L] - day).astype(float)
+    last_days[unknown] = np.nan
     death_b = pd.array(death, dtype="boolean")
     left_b = pd.array(left_list, dtype="boolean")
     death_b[unknown] = pd.NA
@@ -167,5 +170,6 @@ def labels(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
             "left_list_180": left_b,
             "fwd_vol_30": fvol,
             "fwd_return_90": ret90,
+            "last_row_days_180": last_days,
         }
     )

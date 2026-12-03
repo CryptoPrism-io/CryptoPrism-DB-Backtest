@@ -201,3 +201,16 @@ def test_non_positive_close_rows_are_dropped():
     out = labels(frame(days, closes), AS_OF)
     assert (out.date != T0 + pd.Timedelta(days=10)).all()
     assert row_t(out).fwd_max_drawdown_90 == pytest.approx(0.0)
+
+
+def test_last_row_days_180_is_days_to_last_row_within_180():
+    days = np.r_[np.arange(0, 60), [100, 175, 200]]
+    out = labels(frame(days, np.full(len(days), 100.0)), AS_OF)
+    assert row_t(out).last_row_days_180 == 175
+    assert row_t(out, day=59).last_row_days_180 == 200 - 59  # t+180 = 239 -> last row is 200
+
+
+def test_last_row_days_180_is_unknown_past_as_of():
+    days = np.arange(0, 101)
+    r = row_t(labels(frame(days, np.full(101, 100.0)), T0 + pd.Timedelta(days=100)))
+    assert pd.isna(r.last_row_days_180)
