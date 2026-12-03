@@ -26,3 +26,13 @@ def test_loader_keeps_one_row_per_key_and_counts_drops(tmp_path):
     df = pd.read_parquet(out)
     assert len(df) == 2
     assert str(df["date"].dtype).startswith("datetime64")
+
+
+def test_loader_keeps_the_later_stamp_whatever_the_input_order(tmp_path):
+    for name, rows in {"a": ["early", "late"], "b": ["late", "early"]}.items():
+        stamps = {"early": "2019-01-01 10:00:00", "late": "2019-01-01 23:59:59"}
+        csv = tmp_path / f"{name}.csv"
+        csv.write_text("slug,date,stamp,close\n" + "".join(f"bitcoin,2019-01-01,{stamps[r]},{1 if r == 'early' else 2}\n" for r in rows))
+        out = tmp_path / f"{name}.parquet"
+        assert load_csv_to_parquet(csv, out, ["slug", "date"], stamp="stamp") == 1
+        assert pd.read_parquet(out)["close"].tolist() == [2]

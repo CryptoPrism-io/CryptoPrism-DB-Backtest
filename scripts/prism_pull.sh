@@ -19,13 +19,18 @@ expected() {  # name -> row count the database reports (cheap GROUP BY count tak
   esac
 }
 
+count_ok() {  # name rows -> 0 if rows matches the DB count. No DB row = 0. The current year may have grown, so >=.
+  local exp; exp=$(expected "$1"); exp=${exp:-0}
+  case $1 in *_"$(date +%Y)") [ "$2" -ge "$exp" ] ;; *) [ "$2" -eq "$exp" ] ;; esac
+}
+
 pull() {  # name database kind arg keycols...   skips finished jobs, retries failed ones
   local name=$1 db=$2 kind=$3 arg=$4; shift 4
   [ -f "$RAW/$name.done" ] && { cat "$RAW/$name.done"; return 0; }
   local sql try rows dropped; sql=$($PY -m prism.pull "$kind" $arg)
   for try in 1 2 3; do
     if scripts/prism_dump.sh "$db" "$sql" > "$RAW/$name.csv" 2> "$RAW/$name.err" \
-       && rows=$(($(wc -l < "$RAW/$name.csv") - 1)) && [ "$rows" -eq "$(expected "$name")" ] \
+       && rows=$(($(wc -l < "$RAW/$name.csv") - 1)) && count_ok "$name" "$rows" \
        && dropped=$($PY -m prism.pull load "$RAW/$name.csv" "data/prism/$name.parquet" "$@" 2>> "$RAW/$name.err"); then
       echo "$name rows=$rows dupes_dropped=$dropped" | tee "$RAW/$name.done"; return 0
     fi
@@ -33,10 +38,10 @@ pull() {  # name database kind arg keycols...   skips finished jobs, retries fai
   done
   return 1
 }
-export -f pull expected; export PY RAW
+export -f pull expected count_ok; export PY RAW
 
 {
-  for y in $(seq 2013 2026); do
+  for y in ${YEARS:-$(seq 2013 2026)}; do
     echo "ohlcv_$y dbcp ohlcv $y slug date"
     echo "pit_dmv_$y cp_backtest pit_dmv $y slug date"
   done

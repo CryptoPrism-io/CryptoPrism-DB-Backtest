@@ -32,7 +32,7 @@ def pit_dmv_sql(year: int) -> str:
         "d_met_coin_age_d, incomplete "
         f"FROM {PIT_SCHEMA}.dmv_rows "
         f"WHERE date >= '{lo}' AND date < '{hi}' "
-        "ORDER BY slug, date"
+        "ORDER BY slug, date, methodology_version"
     )
 
 
@@ -40,22 +40,27 @@ def news_sql() -> str:
     return (
         "SELECT slug, (timestamp AT TIME ZONE 'UTC')::date AS date, "
         "news_sentiment_1d, news_sentiment_3d, news_sentiment_7d, news_volume_zscore_1d "
-        'FROM "FE_NEWS_SIGNALS" ORDER BY slug, date'
+        'FROM "FE_NEWS_SIGNALS" ORDER BY slug, date, timestamp'
     )
 
 
 def onchain_sql() -> str:
     return (
         "SELECT token_id, score_date, chain, overall, network_activity, whale_behavior, "
-        "holder_conviction, usage_growth FROM onchain_scores ORDER BY token_id, score_date"
+        "holder_conviction, usage_growth FROM onchain_scores ORDER BY token_id, score_date, id"
     )
 
 
-def load_csv_to_parquet(csv_path: Path, parquet_path: Path, key: list[str]) -> int:
-    """Write the CSV as Parquet with one row per key (last kept: rows arrive in time order, so the latest stamp of a day wins). Returns duplicates dropped."""
+def load_csv_to_parquet(csv_path: Path, parquet_path: Path, key: list[str], stamp: str | None = None) -> int:
+    """Write the CSV as Parquet with one row per key; the last row of a key wins. Returns duplicates dropped.
+
+    "Last" is by the `stamp` column when given (then input order does not matter), otherwise by input
+    order (a stable sort on the key), so the SQL must order ties itself. The stamp column is kept.
+    """
     header = pd.read_csv(csv_path, nrows=0).columns
     df = pd.read_csv(csv_path, parse_dates=[c for c in DATE_COLUMNS if c in header])
     before = len(df)
+    df = df.sort_values(key + ([stamp] if stamp else []), kind="stable")
     df = df.drop_duplicates(subset=key, keep="last").reset_index(drop=True)
     parquet_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(parquet_path, index=False)
