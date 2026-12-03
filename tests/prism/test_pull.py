@@ -36,3 +36,14 @@ def test_loader_keeps_the_later_stamp_whatever_the_input_order(tmp_path):
         out = tmp_path / f"{name}.parquet"
         assert load_csv_to_parquet(csv, out, ["slug", "date"], stamp="stamp") == 1
         assert pd.read_parquet(out)["close"].tolist() == [2]
+
+
+def test_every_order_by_ends_in_its_tiebreaker():
+    # (sql, tiebreak). pit_dmv has no per-row id: (slug, date, methodology_version) is unique (checked on the DB).
+    for sql, tie in [
+        (ohlcv_sql(2019), "timestamp, id"),
+        (pit_dmv_sql(2019), "date, methodology_version"),
+        (news_sql(), "timestamp, id"),
+        (onchain_sql(), "score_date, id"),
+    ]:
+        assert sql.split("ORDER BY ")[1].endswith(tie)

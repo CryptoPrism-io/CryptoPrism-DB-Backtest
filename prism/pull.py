@@ -19,7 +19,7 @@ def ohlcv_sql(year: int) -> str:
         'FROM "1K_coins_ohlcv" '
         f"WHERE (timestamp AT TIME ZONE 'UTC')::date >= '{lo}' "
         f"AND (timestamp AT TIME ZONE 'UTC')::date < '{hi}' "
-        "ORDER BY slug, timestamp"
+        "ORDER BY slug, timestamp, id"
     )
 
 
@@ -40,7 +40,7 @@ def news_sql() -> str:
     return (
         "SELECT slug, (timestamp AT TIME ZONE 'UTC')::date AS date, "
         "news_sentiment_1d, news_sentiment_3d, news_sentiment_7d, news_volume_zscore_1d "
-        'FROM "FE_NEWS_SIGNALS" ORDER BY slug, date, timestamp'
+        'FROM "FE_NEWS_SIGNALS" ORDER BY slug, date, timestamp, id'
     )
 
 
