@@ -1,0 +1,28 @@
+import pandas as pd
+
+from prism.pull import load_csv_to_parquet, news_sql, ohlcv_sql, onchain_sql, pit_dmv_sql
+
+
+def test_every_query_is_a_plain_select():
+    for sql in [ohlcv_sql(2019), pit_dmv_sql(2019), news_sql(), onchain_sql()]:
+        assert sql.lstrip().upper().startswith("SELECT")
+        for word in ("INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER", "TRUNCATE"):
+            assert word not in sql.upper()
+
+
+def test_ohlcv_sql_takes_one_year_by_utc_date():
+    sql = ohlcv_sql(2019)
+    assert "'2019-01-01'" in sql and "'2020-01-01'" in sql
+    assert "AT TIME ZONE 'UTC'" in sql
+    assert "symbol" in sql
+
+
+def test_loader_keeps_one_row_per_key_and_counts_drops(tmp_path):
+    csv = tmp_path / "x.csv"
+    csv.write_text("slug,date,close\nbitcoin,2019-01-01,1\nbitcoin,2019-01-01,1\nbitcoin,2019-01-02,2\n")
+    out = tmp_path / "x.parquet"
+    dropped = load_csv_to_parquet(csv, out, ["slug", "date"])
+    assert dropped == 1
+    df = pd.read_parquet(out)
+    assert len(df) == 2
+    assert str(df["date"].dtype).startswith("datetime64")
