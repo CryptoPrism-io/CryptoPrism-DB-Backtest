@@ -111,3 +111,26 @@ def test_slugs_are_independent_and_output_keyed():
     assert list(parts.columns[:2]) == ["slug", "date"]
     assert parts[parts.slug == "a"].drawdown_30.iloc[-1] == pytest.approx(-0.5)
     assert parts[parts.slug == "b"].drawdown_30.iloc[-1] == 0.0
+
+
+def test_gap_return_excluded_from_vol():
+    rng = np.random.default_rng(3)
+    closes = list(100 * np.exp(np.cumsum(rng.normal(0, 0.02, 25))))
+    dates = list(pd.date_range("2020-01-01", periods=12, freq="D"))
+    dates += list(pd.date_range("2020-01-14", periods=13, freq="D"))  # skips 01-13
+    parts = price_parts(make(closes, dates=dates))
+    r = np.diff(np.log(closes))
+    keep = np.array([(dates[i + 1] - dates[i]).days == 1 for i in range(24)])
+    assert parts.vol_30.iloc[-1] == pytest.approx(r[keep].std(ddof=1))
+
+
+def test_dropped_zero_close_day_creates_no_return():
+    closes = [100.0] * 5 + [0.0] + [100.0] * 25
+    parts = price_parts(make(closes))
+    r = parts.set_index("date").vol_30
+    # the only non-NaN returns are 0 (flat), so vol is 0, not inflated by a 2-day step
+    closes2 = [100.0] * 5 + [0.0] + [200.0] + [200.0] * 24
+    p2 = price_parts(make(closes2))
+    # return across the dropped day (100 -> 200) must not count
+    assert p2.vol_30.iloc[-1] == pytest.approx(0.0)
+    assert r.iloc[-1] == pytest.approx(0.0)

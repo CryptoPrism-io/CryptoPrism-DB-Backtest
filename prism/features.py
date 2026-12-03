@@ -2,7 +2,7 @@
 
 A value for day t reads rows with date <= t only. Windows are calendar days
 (time-based rolling), because coins have gaps. Rows with close <= 0 are dropped.
-Daily log return = log(close_t / close of the previous kept row of the same slug).
+Daily log return = log(close_t / close_{t-1}) only when the previous kept row is exactly 1 day earlier (R7); otherwise NaN.
 """
 import numpy as np
 import pandas as pd
@@ -24,11 +24,12 @@ def _one_slug(g: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(index=g.index)
     for n in (30, 90, 180):
         out[f"drawdown_{n}"] = close / close.rolling(f"{n}D").max() - 1.0
-    ret = np.log(close).diff()
+    # Only exact 1-day steps are daily returns; gaps / dropped days give NaN.
+    ret = np.log(close).diff().where(g.index.to_series().diff().to_numpy() == np.timedelta64(1, "D"))
     out["tail_risk_180"] = ret.rolling("180D", min_periods=120).apply(_cvar95, raw=True)
     out["vol_30"] = ret.rolling("30D", min_periods=20).std()
     out["vol_180"] = ret.rolling("180D", min_periods=120).std()
-    vol = g["volume"]
+    vol = g["volume"]  # volume column is already in USD
     out["dollar_volume_30"] = vol.rolling("30D", min_periods=1).median()
     mc = g["market_cap"].where(g["market_cap"] > 0)
     out["turnover_30"] = (vol / mc).rolling("30D", min_periods=1).median()
