@@ -11,7 +11,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
-from prism.methods import LABEL_DAYS, _day_pct
+from prism.grade import day_pct
+from prism.methods import LABEL_DAYS
 
 DECILE = 0.10
 WIN_YEARS = 6
@@ -66,7 +67,7 @@ def _daily(day: pd.DataFrame) -> dict:
 
 def _median_rank_change(graded: pd.DataFrame) -> float:
     """Median |pct rank today - pct rank yesterday| over coins graded on consecutive days."""
-    g = graded.assign(pct=_day_pct(graded["grade"], graded["date"]))[["slug", "date", "pct"]]
+    g = graded.assign(pct=day_pct(graded["grade"], graded["date"]))[["slug", "date", "pct"]]
     prev = g.assign(date=g["date"] + pd.Timedelta(days=1)).rename(columns={"pct": "prev"})
     pairs = g.merge(prev, on=["slug", "date"])
     return float((pairs["pct"] - pairs["prev"]).abs().median()) if len(pairs) else np.nan

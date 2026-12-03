@@ -202,3 +202,84 @@ def test_onchain_placeholder_blocks_older_score():
     extra = extra_parts(onchain, pd.DataFrame(columns=_NEWS_COLS), days, {"bitcoin"}).set_index("date")
     assert extra.onchain_health[D + pd.Timedelta(1, unit="D")] == 70
     assert np.isnan(extra.onchain_health[D + pd.Timedelta(9, unit="D")])
+
+
+# ---- R19 / R21 / R22: one gradability path ----
+
+def test_day_pct_is_public_and_gives_zero_to_hundred():
+    from prism.grade import day_pct
+    v = pd.Series([3.0, 1.0, np.nan, 2.0, 7.0])
+    d = pd.Series([D, D, D, D, D + pd.Timedelta(days=1)])
+    out = day_pct(v, d)
+    assert out.iloc[:4].tolist()[:2] == [100.0, 0.0] and np.isnan(out.iloc[2]) and out.iloc[3] == 50.0
+    assert out.iloc[4] == 50.0  # a lone coin on its day
+
+
+def _three_coin_parts(dv_thin=5_000.0, history=(400, 400, 400)):
+    return pd.DataFrame({
+        "slug": ["a", "b", "thin"], "date": [D] * 3,
+        "durability": [10.0, 20.0, 99.0], "drawdown_30": [-0.1, -0.2, 0.0], "drawdown_180": [-0.1, -0.2, 0.0],
+        "vol_30": [0.02, 0.03, 0.01], "vol_180": [0.02, 0.03, 0.01],
+        "dollar_volume_30": [1e6, 2e6, dv_thin], "turnover_30": [0.01, 0.02, 0.5],
+        "history_days": list(history),
+    })
+
+
+def test_a_coin_under_the_volume_floor_is_not_graded_and_not_ranked():
+    from prism.grade import gradable
+    parts = _three_coin_parts()
+    r = part_ranks(parts, parts[["slug", "date"]].assign(excluded=False)).set_index("slug")
+    assert r.too_thin.tolist() == [False, False, True]
+    assert r.Durability["a"] == 0 and r.Durability["b"] == 100  # the thin coin is outside the rank pool
+    assert r.loc["thin", PART_NAMES].isna().all()
+    assert gradable(r.reset_index()).tolist() == [True, True, False]
+    out = grade(r.reset_index(), {p: 1 for p in PART_NAMES}).set_index("slug")
+    assert out.status["thin"] == "not_graded" and out.reason["thin"] == "too thin to trade"
+    assert np.isnan(out.grade["thin"]) and out.status["a"] == "graded"
+
+
+def test_the_volume_floor_itself_is_tradeable():
+    parts = _three_coin_parts(dv_thin=10_000.0)
+    r = part_ranks(parts, parts[["slug", "date"]].assign(excluded=False))
+    assert not r.too_thin.any()
+
+
+def test_a_coin_needs_30_days_of_history():
+    parts = _three_coin_parts(dv_thin=1e6, history=(400, 29, 30))
+    r = part_ranks(parts, parts[["slug", "date"]].assign(excluded=False))
+    assert r.too_new.tolist() == [False, True, False]
+    out = grade(r, {p: 1 for p in PART_NAMES}).set_index("slug")
+    assert out.status["b"] == "not_graded" and out.reason["b"] == "under 30 days of history"
+    assert out.status["thin"] == "graded"
+
+
+def test_grade_reasons():
+    ranks = _ranks([
+        {"slug": "peg", "excluded": True},
+        {"slug": "core", "excluded": False, "Momentum": 80, "Liquidity": 50},
+        {"slug": "ok", "excluded": False, "Liquidity": 50, "Volatility": 50, "Durability": 50},
+    ])
+    out = grade(ranks, {p: 1 for p in PART_NAMES}).set_index("slug")
+    assert out.reason.to_dict() == {"peg": "pegged", "core": "core parts missing", "ok": ""}
+
+
+def test_part_ranks_raises_when_a_row_is_missing_from_the_universe():
+    parts = pd.DataFrame({"slug": ["a", "b"], "date": [D, D], "durability": [1.0, 2.0]})
+    uni = parts.iloc[:1][["slug", "date"]].assign(excluded=False)
+    with pytest.raises(ValueError, match="missing from the universe"):
+        part_ranks(parts, uni)
+
+
+def test_subset_weights_grade_the_same_coins_as_zero_padded_weights():
+    # R22: presence and the core rule read every part, not only the weighted ones.
+    ranks = _ranks([
+        {"slug": "dur_only", "Durability": 60, "Liquidity": 50, "Volatility": 40},  # no Drawdown
+        {"slug": "tail_only", "Drawdown": 60, "Liquidity": 50, "Tail risk": 40},
+        {"slug": "no_liq", "Drawdown": 60, "Volatility": 50},
+        {"slug": "full", "Drawdown": 70, "Liquidity": 70, "Volatility": 70, "Tail risk": 70},
+    ])
+    four = {"Liquidity": 45, "Volatility": 35, "Drawdown": 10, "Tail risk": 10}
+    padded = {p: float(four.get(p, 0)) for p in PART_NAMES}
+    a, b = grade(ranks, four), grade(ranks, padded)
+    assert a.status.tolist() == b.status.tolist() == ["graded", "graded", "not_graded", "graded"]
+    pd.testing.assert_series_equal(a.grade, b.grade)

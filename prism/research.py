@@ -9,7 +9,7 @@ import pandas as pd
 
 from prism.dmv_parts import dmv_parts
 from prism.features import price_parts
-from prism.grade import PART_NAMES, extra_parts, part_ranks
+from prism.grade import PART_NAMES, extra_parts, gradable, part_ranks
 from prism.labels import OUT_COLS as LABEL_COLS
 from prism.labels import labels
 from prism.universe import daily_universe
@@ -62,9 +62,8 @@ def load_panel(long_share: float, data_dir: Path = DATA_DIR) -> pd.DataFrame:
 
 
 def graded_mask(panel: pd.DataFrame) -> pd.Series:
-    """Not excluded and the core-parts rule met (the coin set every method grades)."""
-    from prism.grade import core_met
-    return ~panel["excluded"].astype(bool) & core_met(panel[PART_NAMES].notna())
+    """The coin set every method grades: grade.gradable."""
+    return gradable(panel)
 
 
 def coverage_by_year(panel: pd.DataFrame) -> dict[str, pd.DataFrame]:

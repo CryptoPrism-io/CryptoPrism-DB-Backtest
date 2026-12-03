@@ -1,10 +1,17 @@
 """Daily Prism grade: part ranks, weighted grade, confidence, why sentence, market health.
 
-Every rank is a daily 0..100 percentile among graded (not excluded) coins,
-higher = healthier. A missing part is skipped, never counted as zero.
+Every rank is a daily 0..100 percentile among rankable coins (not excluded, not too
+thin, not too new), higher = healthier. A missing part is skipped, never counted as zero.
+
+Gradability is decided in one place, `gradable` (R13, R19, R21, R22): a row is graded
+only when it is not excluded, its trailing 30-day median daily volume is at least
+VOLUME_FLOOR_USD (`too_thin`), it has at least MIN_HISTORY_DAYS of OHLCV history
+(`too_new`), and the core rule holds over all PART_NAMES. grade() and every method use it.
 """
 import numpy as np
 import pandas as pd
+
+from prism.labels import VOLUME_FLOOR_USD
 
 PART_NAMES = [
     "Durability", "Momentum", "Drawdown", "Tail risk", "Volatility",
@@ -12,6 +19,7 @@ PART_NAMES = [
 ]
 CORE_RULE = "(Durability or Drawdown) and Liquidity and (Volatility or Tail risk)"
 
+MIN_HISTORY_DAYS = 30  # R21: days since the coin's first OHLCV row
 CARRY_DAYS = 21
 NEWS_CARRY_DAYS = 7
 ID_TO_SLUG = {"binancecoin": "bnb", "ripple": "xrp"}
@@ -38,24 +46,43 @@ def blend(short: pd.Series, long: pd.Series, long_share: float) -> pd.Series:
     return mixed.where(short.notna() & long.notna(), short.fillna(long))
 
 
-def _scaled_rank(values: pd.Series, date: pd.Series, graded: pd.Series) -> pd.Series:
-    """(rank - 1) / (n - 1) * 100 per date over graded coins with a value; one coin gets 50."""
-    v = values.where(graded)
-    g = v.groupby(date)
-    rank = g.rank(method="average")
-    n = g.transform("count")
-    return ((rank - 1) / (n - 1).where(n > 1) * 100).where(n != 1, 50.0).where(v.notna())
+def day_pct(values: pd.Series, date: pd.Series) -> pd.Series:
+    """Per-day percentile 0..100 ((rank - 1) / (n - 1) * 100, average ties); a lone value gets 50."""
+    g = values.groupby(date)
+    rank, n = g.rank(method="average"), g.transform("count")
+    return ((rank - 1) / (n - 1).where(n > 1) * 100).where(n != 1, 50.0).where(values.notna())
+
+
+def _flag(df: pd.DataFrame, col: str) -> pd.Series:
+    return df[col].astype(bool) if col in df else pd.Series(False, index=df.index)
+
+
+def gradable(df: pd.DataFrame) -> pd.Series:
+    """The one gradability rule. Missing flag columns count as passing; a frame with no
+    PART_NAMES columns at all (M0's bare input) skips the core rule; otherwise a missing
+    part column counts as absent."""
+    ok = ~_flag(df, "excluded") & ~_flag(df, "too_thin") & ~_flag(df, "too_new")
+    if any(p in df for p in PART_NAMES):
+        ok &= core_met(df.reindex(columns=PART_NAMES).notna())
+    return ok
 
 
 def part_ranks(parts: pd.DataFrame, universe: pd.DataFrame, long_share: float = 0.67) -> pd.DataFrame:
+    """PART_NAMES ranks plus `excluded`, `too_thin` and `too_new`. Every (slug, date) must be in `universe`."""
     df = parts.merge(universe[["slug", "date", "excluded"]], on=["slug", "date"], how="left")
-    df["excluded"] = df["excluded"].fillna(False).astype(bool)
-    graded, date = ~df["excluded"], df["date"]
+    missing = df["excluded"].isna()
+    if missing.any():
+        raise ValueError(f"{int(missing.sum())} part rows are missing from the universe")
+    df["excluded"] = df["excluded"].astype(bool)
+    # R19: under the death floor on day t; NaN volume (under 20 rows, R21) leaves Liquidity empty instead.
+    df["too_thin"] = (df["dollar_volume_30"] < VOLUME_FLOOR_USD) if "dollar_volume_30" in df else False
+    df["too_new"] = (df["history_days"] < MIN_HISTORY_DAYS) if "history_days" in df else False
+    rankable, date = ~(df["excluded"] | df["too_thin"] | df["too_new"]), df["date"]
 
     def rk(col: str) -> pd.Series:
         if col not in df:
             return pd.Series(np.nan, index=df.index)
-        return _scaled_rank(df[col], date, graded)
+        return day_pct(df[col].where(rankable), date)
 
     out = df[["slug", "date"]].copy()
     out["Durability"] = rk("durability")
@@ -68,7 +95,9 @@ def part_ranks(parts: pd.DataFrame, universe: pd.DataFrame, long_share: float = 
     out["On-chain health"] = rk("onchain_health")
     out["News tone"] = rk("news_tone")
     out["excluded"] = df["excluded"]
-    return out[["slug", "date", *PART_NAMES, "excluded"]]
+    out["too_thin"] = df["too_thin"].astype(bool)
+    out["too_new"] = df["too_new"].astype(bool)
+    return out[["slug", "date", *PART_NAMES, "excluded", "too_thin", "too_new"]]
 
 
 def extra_parts(onchain: pd.DataFrame, news: pd.DataFrame, days: pd.DataFrame, slugs) -> pd.DataFrame:
@@ -108,25 +137,35 @@ def core_met(present: pd.DataFrame) -> pd.Series:
     return has("Durability", "Drawdown") & has("Liquidity") & has("Volatility", "Tail risk")
 
 
+def _reason(ranks: pd.DataFrame) -> pd.Series:
+    """Why a row is not graded ("" when it is); the first failing check wins."""
+    core = core_met(ranks.reindex(columns=PART_NAMES).notna())
+    return pd.Series(np.select(
+        [_flag(ranks, "excluded"), _flag(ranks, "too_thin"), _flag(ranks, "too_new"), ~core],
+        ["pegged", "too thin to trade", f"under {MIN_HISTORY_DAYS} days of history", "core parts missing"],
+        default="",
+    ), index=ranks.index)
+
+
 def grade(ranks: pd.DataFrame, weights: dict) -> pd.DataFrame:
+    """Weighted mean of the weighted parts, re-ranked 0..100 per day among graded rows.
+
+    Which rows are graded never depends on the weights (R22): presence and the core
+    rule read every PART_NAMES column, through `gradable`.
+    """
     w = pd.Series({p: float(weights[p]) for p in PART_NAMES if p in weights})
-    r = ranks[list(w.index)]
-    present = r.notna()
-    present_w = present.mul(w, axis=1).sum(axis=1)
+    r = ranks.reindex(columns=list(w.index))
+    present_w = r.notna().mul(w, axis=1).sum(axis=1)
     mean = r.fillna(0).mul(w, axis=1).sum(axis=1) / present_w.where(present_w > 0)
 
-    core = core_met(present)
-    excluded = ranks["excluded"].astype(bool) if "excluded" in ranks else pd.Series(False, index=r.index)
-    status = np.where(excluded, "pegged", np.where(core, "graded", "not_graded"))
-
+    excluded = _flag(ranks, "excluded")
+    ok = gradable(ranks)
     out = ranks[["slug", "date"]].copy()
     out["confidence"] = (present_w / w.sum()).where(~excluded)
-    out["status"] = status
-    graded_mean = mean.where(out["status"] == "graded")
-    g = graded_mean.groupby(out["date"])
-    rank, n = g.rank(method="average"), g.transform("count")
-    out["grade"] = ((rank - 1) / (n - 1).where(n > 1) * 100).where(n != 1, 50.0).where(graded_mean.notna())
-    return out[["slug", "date", "grade", "confidence", "status"]]
+    out["status"] = np.where(excluded, "pegged", np.where(ok, "graded", "not_graded"))
+    out["reason"] = _reason(ranks)
+    out["grade"] = day_pct(mean.where(ok), out["date"])
+    return out[["slug", "date", "grade", "confidence", "status", "reason"]]
 
 
 def why_sentence(row_ranks: dict) -> str:

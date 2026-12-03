@@ -33,3 +33,17 @@ def test_wins_since_uses_only_later_years_and_its_own_threshold():
     r = wins_since(pd.DataFrame(rows), "M1", 2019, 2)
     assert r["years_beaten_crash"] == 2 and r["wins"]
     assert not wins_since(pd.DataFrame(rows), "M1", 2018, 3)["wins"]
+
+
+def test_graded_mask_is_the_shared_gradability_rule():
+    from prism.grade import gradable
+    from prism.research import graded_mask
+    rows = []
+    for slug, thin, new in [("a", False, False), ("b", True, False), ("c", False, True)]:
+        r = {"slug": slug, "date": pd.Timestamp("2020-01-01"), "excluded": False,
+             "too_thin": thin, "too_new": new}
+        r.update({p: 50.0 for p in PART_NAMES})
+        rows.append(r)
+    panel = pd.DataFrame(rows)
+    assert graded_mask(panel).tolist() == [True, False, False]
+    assert graded_mask(panel).equals(gradable(panel))

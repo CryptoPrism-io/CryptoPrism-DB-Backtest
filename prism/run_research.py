@@ -7,7 +7,7 @@ import pandas as pd
 
 from prism.evaluate import walk_forward
 from prism.grade import PART_NAMES
-from prism.methods import M0Baseline, M1Equal, M2Fixed, M3Logistic, M4Boosted, M5Survival, _design
+from prism.methods import M0Baseline, M1Equal, M2Fixed, M3Logistic, M4Boosted, M5Survival, design_matrix
 from prism.research import load_panel
 
 OUT = "reports/prism"
@@ -69,7 +69,7 @@ def main():
             if isinstance(m, M5Survival):
                 test = panel[panel["date"].dt.year == y]
                 test = test[~test["excluded"]].sample(min(20000, len(test)), random_state=0)
-                X = _design(test)[m.columns]
+                X = design_matrix(test)[m.columns]
                 mass = (m.cph.params_.abs() * X.std()).dropna()
                 flag = mass[[c for c in mass.index if c.endswith(" missing")]].sum()
                 m5info.append({"year": y, "flag_share_of_coef_x_std": float(flag / mass.sum()),

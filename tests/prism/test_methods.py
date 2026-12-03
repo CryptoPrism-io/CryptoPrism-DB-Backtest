@@ -5,7 +5,7 @@ import pytest
 from prism.grade import PART_NAMES
 from prism.methods import (
     M0Baseline, M1Equal, M2Fixed, M3Logistic, M4Boosted, M5Survival,
-    _design, _sample_weekly, _survival_target,
+    design_matrix, _sample_weekly, _survival_target,
 )
 
 EPOCH = pd.Timestamp("1970-01-01")
@@ -130,7 +130,7 @@ def test_design_imputes_the_days_median_and_flags_missing():
     for p in PART_NAMES:
         if p not in df:
             df[p] = 50.0
-    X = _design(df)
+    X = design_matrix(df)
     assert X["Durability"].tolist() == [10.0, 30.0, 20.0, 50.0]  # all-missing day falls back to 50
     assert X["Durability missing"].tolist() == [0.0, 0.0, 1.0, 1.0]
 
@@ -207,3 +207,41 @@ def test_fit_ignores_index_labels(make, toy_train, toy_day):
     a = make().fit(toy_train).score(toy_day)
     b = make().fit(dup).score(toy_day.set_axis(np.arange(len(toy_day)) % 5))
     np.testing.assert_allclose(a.grade.to_numpy(), b.grade.to_numpy())
+
+
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_thin_and_new_coins_get_no_grade_in_every_method(method, toy_train, toy_day):
+    day = toy_day.assign(too_thin=False, too_new=False)
+    day.loc[day.index[0], "too_thin"] = True
+    day.loc[day.index[1], "too_new"] = True
+    out = method.fit(toy_train).score(day)
+    assert out.grade.iloc[:2].isna().all() and out.contributions.iloc[0] == {}
+    assert out.grade.iloc[2:].notna().all()
+
+
+def test_fitted_methods_train_only_on_gradable_rows(toy_train):
+    from prism.methods import _target
+    train = toy_train.assign(too_thin=False)
+    train.loc[train.index[:N_COINS], "too_thin"] = True  # every coin on the first (sampled) day
+    t = _target(train)
+    assert t.date.min() > train.date.min()
+
+
+@pytest.mark.parametrize("make", [M1Equal, M3Logistic])
+def test_scoring_a_year_equals_scoring_each_day_alone(make, toy_train):
+    year = panel([pd.Timestamp("2022-01-01") + pd.Timedelta(days=k) for k in range(5)], 7, labelled=False)
+    year.loc[year.index[3], "Liquidity"] = np.nan
+    m = make().fit(toy_train)
+    whole = m.score(year)
+    alone = pd.concat([m.score(d) for _, d in year.groupby("date")], ignore_index=True)
+    pd.testing.assert_frame_equal(whole[["slug", "date", "grade", "confidence"]],
+                                  alone[["slug", "date", "grade", "confidence"]])
+    assert whole.contributions.tolist() == alone.contributions.tolist()
+
+
+def test_methods_use_the_public_day_pct():
+    import prism.evaluate
+    import prism.grade
+    import prism.methods
+    assert prism.methods.day_pct is prism.grade.day_pct and prism.evaluate.day_pct is prism.grade.day_pct
+    assert not hasattr(prism.methods, "_day_pct")
