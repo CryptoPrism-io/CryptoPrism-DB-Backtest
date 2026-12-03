@@ -1,7 +1,8 @@
 """Helpers for the research run: build and cache the panel, and the coverage tables.
 
-The panel is slug, date, the PART_NAMES ranks, `excluded`, raw `momentum` and
-`risk_adjusted_return`, and every label column. It is read from data/prism/*.parquet only.
+The panel is slug, date, the PART_NAMES ranks, `excluded`, `too_thin`, `too_new`, raw
+`momentum`, `risk_adjusted_return` and `dollar_volume_30` (the R19 floor input), and every
+label column (including the death causes). It is read from data/prism/*.parquet only.
 """
 from pathlib import Path
 
@@ -15,7 +16,8 @@ from prism.labels import labels
 from prism.universe import daily_universe
 
 DATA_DIR = Path("data/prism")
-# Task 2 loader counts (task-2-report.md): raw rows pulled, then rows dropped as duplicates.
+# Recorded from the Task 2 pull (task-2-report.md), not recomputed here: raw rows pulled,
+# then rows dropped as duplicates.
 LOADER_DROPS = {
     "ohlcv": {"raw_rows": 2_709_923, "dupes_dropped": 7_931, "kept": 2_701_992},
     "pit_dmv": {"raw_rows": 2_593_976, "dupes_dropped": 0, "kept": 2_593_976},
@@ -42,7 +44,7 @@ def build_panel(ohlcv: pd.DataFrame, pit: pd.DataFrame, onchain: pd.DataFrame, n
     extras = extra_parts(onchain, news, universe, set(ohlcv["slug"]))
     parts = parts.merge(extras, on=["slug", "date"], how="left")
     ranks = part_ranks(parts, universe, long_share)
-    raw = parts[["slug", "date", "momentum", "risk_adjusted_return"]]
+    raw = parts[["slug", "date", "momentum", "risk_adjusted_return", "dollar_volume_30"]]
     panel = ranks.merge(raw, on=["slug", "date"], how="left")
     panel = panel.merge(labels(ohlcv, as_of), on=["slug", "date"], how="left")
     return panel.sort_values(["date", "slug"]).reset_index(drop=True)
@@ -77,6 +79,23 @@ def coverage_by_year(panel: pd.DataFrame) -> dict[str, pd.DataFrame]:
         c: g[c].astype("float").groupby(year).mean() for c in ("crash", "death_180", "left_list_180")
     })
     return {"coins": coins, "presence": presence, "label_shares": shares}
+
+
+def death_by_cause(panel: pd.DataFrame) -> pd.DataFrame:
+    """Per year, among graded rows with a known death label: deaths split into silence only,
+    volume only and both."""
+    g = panel[graded_mask(panel) & panel["death_180"].notna()]
+    sil, vol = g["death_by_silence"].astype(bool), g["death_by_volume"].astype(bool)
+    year = g["date"].dt.year
+    out = pd.DataFrame({
+        "known_rows": g.groupby(year).size(),
+        "deaths": (sil | vol).groupby(year).sum(),
+        "silence_only": (sil & ~vol).groupby(year).sum(),
+        "volume_only": (vol & ~sil).groupby(year).sum(),
+        "both": (sil & vol).groupby(year).sum(),
+    })
+    out.index.name = "year"
+    return out.astype(int)
 
 
 def top_by_volume(ohlcv: pd.DataFrame, panel: pd.DataFrame, n: int = 30) -> dict[str, pd.DataFrame]:
