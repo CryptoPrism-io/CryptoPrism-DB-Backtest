@@ -97,12 +97,32 @@ def test_vol_and_cvar_values():
 
 
 def test_liquidity_medians():
-    df = make([100.0] * 5)
-    df["volume"] = [10.0, 20.0, 30.0, 40.0, 50.0]
+    df = make([100.0] * 21)
+    df["volume"] = np.arange(10.0, 220.0, 10.0)  # 10 .. 210
     df["market_cap"] = 100.0
     parts = price_parts(df)
-    assert parts.dollar_volume_30.iloc[-1] == 30.0
-    assert parts.turnover_30.iloc[-1] == pytest.approx(0.3)
+    assert parts.dollar_volume_30.iloc[-1] == 110.0
+    assert parts.turnover_30.iloc[-1] == pytest.approx(1.1)
+
+
+def test_liquidity_needs_20_rows_in_the_window():
+    # R21: a one-day wash-volume listing must not rank top on Liquidity.
+    parts = price_parts(make([100.0] * 20, volume=5e8))
+    assert parts.dollar_volume_30.iloc[:19].isna().all() and parts.turnover_30.iloc[:19].isna().all()
+    assert parts.dollar_volume_30.iloc[19] == 5e8 and parts.turnover_30.iloc[19] == pytest.approx(500.0)
+
+
+def test_history_days_counts_days_since_the_first_row():
+    parts = price_parts(make([100.0] * 3, dates=["2020-01-01", "2020-01-02", "2020-01-31"]))
+    assert parts.history_days.tolist() == [0, 1, 30]
+
+
+def test_cvar95_is_the_mean_of_the_worst_five_percent_and_nan_when_empty():
+    from prism.features import _cvar95
+    x = np.r_[np.full(19, 0.01), -0.2]
+    assert _cvar95(x) == pytest.approx(-0.2)
+    assert np.isnan(_cvar95(np.array([np.nan, np.nan])))
+    assert np.isnan(_cvar95(np.array([])))
 
 
 def test_slugs_are_independent_and_output_keyed():

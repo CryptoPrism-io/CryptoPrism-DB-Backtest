@@ -9,16 +9,24 @@ import pandas as pd
 
 OUT_COLS = [
     "drawdown_30", "drawdown_90", "drawdown_180", "tail_risk_180",
-    "vol_30", "vol_180", "dollar_volume_30", "turnover_30",
+    "vol_30", "vol_180", "dollar_volume_30", "turnover_30", "history_days",
 ]
+MIN_LIQUIDITY_ROWS = 20  # R21: a 30-day volume median needs 20 rows, so a one-day listing has none
 
 
 def _cvar95(x: np.ndarray) -> float:
+    """Mean of the worst 5% of daily log returns (the loss side), so the value is negative.
+
+    NaN returns are ignored; with no returns left the result is NaN.
+    """
     x = x[~np.isnan(x)]
-    return x[x <= np.quantile(x, 0.05)].mean()
+    if x.size == 0:
+        return np.nan
+    return float(x[x <= np.quantile(x, 0.05)].mean())
 
 
 def _one_slug(g: pd.DataFrame) -> pd.DataFrame:
+    # One row per day; a duplicate date keeps the later input row.
     g = g.sort_values("date").drop_duplicates("date", keep="last").set_index("date")
     close = g["close"]
     out = pd.DataFrame(index=g.index)
@@ -30,9 +38,11 @@ def _one_slug(g: pd.DataFrame) -> pd.DataFrame:
     out["vol_30"] = ret.rolling("30D", min_periods=20).std()
     out["vol_180"] = ret.rolling("180D", min_periods=120).std()
     vol = g["volume"]  # volume column is already in USD
-    out["dollar_volume_30"] = vol.rolling("30D", min_periods=1).median()
+    out["dollar_volume_30"] = vol.rolling("30D", min_periods=MIN_LIQUIDITY_ROWS).median()
     mc = g["market_cap"].where(g["market_cap"] > 0)
-    out["turnover_30"] = (vol / mc).rolling("30D", min_periods=1).median()
+    out["turnover_30"] = (vol / mc).rolling("30D", min_periods=MIN_LIQUIDITY_ROWS).median()
+    # Days since the coin's first kept row (R21: a coin is graded from day 30).
+    out["history_days"] = (g.index - g.index[0]).days
     return out
 
 
