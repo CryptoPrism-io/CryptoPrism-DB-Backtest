@@ -36,6 +36,11 @@ WRAPPED_SYMBOLS = {
 
 _STABLE_SYMBOLS = {"DAI", "FRAX", "BUSD", "GUSD", "LUSD", "MIM"}
 
+# Real coins whose id happens to match an RWA substring rule. Each entry needs a reason.
+NOT_RWA_IDS = {
+    "giggle-fund",  # GIGGLE: a traded token (median volume ~$20M), not a fund; matched "-fund" by name only
+}
+
 
 def _text(value) -> str:
     """Return value as a string; None, NaN and other non-strings become ''."""
@@ -54,7 +59,7 @@ def _is_rwa(slug: str, symbol: str) -> bool:
         return True
     i = _text(slug).lower()
     # "tokenised" and "xstock" are additions, not in the TS file.
-    if any(k in i for k in ("tokenized", "tokenised", "xstock", "-fund", "swap-fund", "heloc", "treasury")):
+    if i not in NOT_RWA_IDS and any(k in i for k in ("tokenized", "tokenised", "xstock", "-fund", "swap-fund", "heloc", "treasury")):
         return True
     return "EUR" in _text(symbol).upper()
 
@@ -67,13 +72,22 @@ def is_excluded(slug: str, symbol: str) -> bool:
     return _is_stablecoin(slug, symbol) or _is_rwa(slug, symbol) or _is_wrapped(slug, symbol)
 
 
+def slug_symbols(rows: pd.DataFrame) -> pd.Series:
+    """Each slug's most frequent symbol; a tie goes to the alphabetically first symbol."""
+    counts = rows.groupby(["slug", "symbol"], dropna=False).size().rename("n").reset_index()
+    counts = counts.sort_values(["slug", "n", "symbol"], ascending=[True, False, True], na_position="last")
+    return counts.drop_duplicates("slug").set_index("slug")["symbol"]
+
+
 def daily_universe(ohlcv: pd.DataFrame) -> pd.DataFrame:
     """One row per (slug, date) with close > 0, flagged `excluded`.
 
-    `ohlcv` needs columns slug, symbol, date, close.
+    `excluded` is decided once per slug, from its most frequent symbol, so it does not
+    depend on row order. `ohlcv` needs columns slug, symbol, date, close.
     """
     rows = ohlcv.loc[ohlcv["close"] > 0, ["slug", "symbol", "date"]].drop_duplicates(["slug", "date"])
-    excluded = [is_excluded(s, y) for s, y in zip(rows["slug"], rows["symbol"])]
+    symbols = slug_symbols(rows)
+    per_slug = pd.Series([is_excluded(s, y) for s, y in symbols.items()], index=symbols.index, dtype=bool)
     out = rows[["slug", "date"]].copy()
-    out["excluded"] = pd.Series(excluded, index=out.index, dtype=bool)
+    out["excluded"] = out["slug"].map(per_slug).astype(bool)
     return out.reset_index(drop=True)

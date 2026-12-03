@@ -32,3 +32,29 @@ def test_xstock_tokenised_and_liquid_staking_are_excluded():
     assert is_excluded("rocket-pool-eth", "RETH")
     assert is_excluded("jito-staked-sol", "JITOSOL")
     assert is_excluded("wrapped-solana", "SOL")
+
+
+def test_exclusion_is_one_value_per_slug_from_its_most_frequent_symbol():
+    import pandas as pd
+    rows = pd.DataFrame({
+        "slug": ["coin"] * 3,
+        "symbol": ["ABC", "USDX", "ABC"],  # USDX would exclude; ABC is the usual symbol
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
+        "close": 1.0,
+    })
+    for frame in (rows, rows.iloc[::-1]):
+        u = daily_universe(frame)
+        assert not u.excluded.any() and len(u) == 3
+
+
+def test_symbol_tie_is_broken_deterministically():
+    import pandas as pd
+    rows = pd.DataFrame({"slug": ["coin"] * 2, "symbol": ["ZZZ", "USDX"],
+                         "date": pd.to_datetime(["2024-01-01", "2024-01-02"]), "close": 1.0})
+    a, b = daily_universe(rows), daily_universe(rows.iloc[::-1])
+    assert a.excluded.tolist() == b.excluded.tolist()
+
+
+def test_giggle_fund_is_a_real_coin_but_other_funds_stay_excluded():
+    assert not is_excluded("giggle-fund", "GIGGLE")
+    assert is_excluded("some-money-market-fund", "SMMF")

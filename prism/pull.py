@@ -5,6 +5,10 @@ import pandas as pd
 
 PIT_SCHEMA = "pit_dmv_cp011_v2_20260812_1315"
 DATE_COLUMNS = ("date", "score_date")
+TEXT_COLUMNS = ("slug", "symbol")  # read as written: a slug "NA" or "null" is a name, not a gap
+# pandas' default NA strings, applied to every column except TEXT_COLUMNS.
+NA_STRINGS = ["", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND",
+              "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null"]
 
 
 def _year_bounds(year: int) -> tuple[str, str]:
@@ -58,7 +62,8 @@ def load_csv_to_parquet(csv_path: Path, parquet_path: Path, key: list[str], stam
     order (a stable sort on the key), so the SQL must order ties itself. The stamp column is kept.
     """
     header = pd.read_csv(csv_path, nrows=0).columns
-    df = pd.read_csv(csv_path, parse_dates=[c for c in DATE_COLUMNS if c in header])
+    df = pd.read_csv(csv_path, parse_dates=[c for c in DATE_COLUMNS if c in header], keep_default_na=False,
+                     na_values={c: NA_STRINGS for c in header if c not in TEXT_COLUMNS})
     before = len(df)
     df = df.sort_values(key + ([stamp] if stamp else []), kind="stable")
     df = df.drop_duplicates(subset=key, keep="last").reset_index(drop=True)

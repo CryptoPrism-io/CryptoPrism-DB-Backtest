@@ -47,3 +47,13 @@ def test_every_order_by_ends_in_its_tiebreaker():
         (onchain_sql(), "score_date, id"),
     ]:
         assert sql.split("ORDER BY ")[1].endswith(tie)
+
+
+def test_loader_keeps_na_like_slugs_and_symbols_as_text(tmp_path):
+    csv = tmp_path / "x.csv"
+    csv.write_text("slug,symbol,date,close\nNA,null,2019-01-01,NA\nnone,NaN,2019-01-02,1\n")
+    out = tmp_path / "x.parquet"
+    load_csv_to_parquet(csv, out, ["slug", "date"])
+    df = pd.read_parquet(out)
+    assert df["slug"].tolist() == ["NA", "none"] and df["symbol"].tolist() == ["null", "NaN"]
+    assert pd.isna(df["close"].iloc[0])
