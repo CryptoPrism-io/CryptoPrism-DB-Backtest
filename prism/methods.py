@@ -5,8 +5,11 @@ Panel shape (R12a): one frame keyed slug, date with the PART_NAMES rank columns,
 columns. `score` never reads labels.
 
 score returns slug, date, grade (0..100), confidence and contributions (a dict per row).
-Excluded (pegged) coins get a NaN grade from every method except M0, which is a
-plain formula on the raw columns.
+Every method grades the same coin set (R13): excluded coins and coins failing the
+core-parts rule (grade.CORE_RULE) get a NaN grade and empty contributions. For M4/M5
+the per-day percentile is taken only among the rows that pass. M0 applies the same
+filter when the panel has the `excluded` / part-rank columns (a bare frame with only
+the two raw columns is graded on the formula alone).
 
 Leakage guard (R12e): a fitted method refuses a training frame in which any row has
 date + 180 days >= train.attrs["cutoff"], because its label window would reach the cutoff.
@@ -25,7 +28,7 @@ from lifelines import CoxPHFitter
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 
-from prism.grade import PART_NAMES, grade
+from prism.grade import PART_NAMES, core_met, grade
 
 LABEL_DAYS = 180
 SAMPLE_EVERY_DAYS = 7
@@ -83,7 +86,7 @@ def _target(df: pd.DataFrame) -> pd.DataFrame:
     """Sampled, non-excluded rows with both crash and death_180 known."""
     s = _sample_weekly(df)
     s = s[~s["excluded"].astype(bool) & s["crash"].notna() & s["death_180"].notna()]
-    return s
+    return s.reset_index(drop=True)
 
 
 def _survival_target(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
@@ -92,6 +95,16 @@ def _survival_target(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     event = known["death_180"].astype(bool)
     duration = known["last_row_days_180"].where(event, float(LABEL_DAYS)).astype(float)
     return duration.clip(lower=1.0), event.astype(int)
+
+
+def _gradable(df: pd.DataFrame) -> pd.Series:
+    """Not excluded and the core rule met. Missing `excluded` / rank columns count as passing."""
+    ok = pd.Series(True, index=df.index)
+    if "excluded" in df:
+        ok &= ~df["excluded"].astype(bool)
+    if set(PART_NAMES) <= set(df.columns):
+        ok &= core_met(df[PART_NAMES].notna())
+    return ok
 
 
 def _out(df: pd.DataFrame, grades, contributions, confidence) -> pd.DataFrame:
@@ -112,8 +125,10 @@ def _weighted_rank_contributions(day: pd.DataFrame, weights: dict) -> list[dict]
 
 
 def _graded_through_grade(day: pd.DataFrame, weights: dict) -> pd.DataFrame:
+    day = day.reset_index(drop=True)
     g = grade(day, weights)
-    return _out(day, g["grade"], _weighted_rank_contributions(day, weights), g["confidence"])
+    contribs = [c if pd.notna(v) else {} for c, v in zip(_weighted_rank_contributions(day, weights), g["grade"])]
+    return _out(day, g["grade"], contribs, g["confidence"])
 
 
 # ---- M0, M1, M2: not fitted ----
@@ -126,12 +141,13 @@ class M0Baseline:
         return self
 
     def score(self, day: pd.DataFrame) -> pd.DataFrame:
+        day = day.reset_index(drop=True)
         val, mom = day["risk_adjusted_return"], day["momentum"]
-        g = 50 + (val + mom) / 4
-        contribs = [{"valuation": float(v) / 4, "momentum": float(m) / 4} if pd.notna(g_) else
-                    {"valuation": np.nan, "momentum": np.nan}
+        ok = _gradable(day)
+        g = (50 + (val + mom) / 4).where(ok)
+        contribs = [{"valuation": float(v) / 4, "momentum": float(m) / 4} if pd.notna(g_) else {}
                     for v, m, g_ in zip(val, mom, g)]
-        conf = (val.notna().astype(float) + mom.notna().astype(float)) / 2
+        conf = ((val.notna().astype(float) + mom.notna().astype(float)) / 2).where(ok)
         return _out(day, g, contribs, conf)
 
 
@@ -222,9 +238,9 @@ class M4Boosted:
             Xa = X.copy()
             Xa[p] = median[p]
             shift[p] = self._risk(Xa) - risk
-        contribs = [{p: float(shift[p][i]) for p in PART_NAMES} for i in range(len(day))]
-        pegged = day["excluded"].astype(bool)
-        risk_s = pd.Series(risk, index=day.index).where(~pegged)
+        ok = _gradable(day)
+        contribs = [{p: float(shift[p][i]) for p in PART_NAMES} if ok.iloc[i] else {} for i in range(len(day))]
+        risk_s = pd.Series(risk, index=day.index).where(ok)
         g = 100 - _day_pct(risk_s, day["date"])
         return _out(day, g, contribs, _confidence(day))
 
@@ -244,9 +260,9 @@ class M5Survival:
     def fit(self, train: pd.DataFrame) -> "M5Survival":
         _check_cutoff(train)
         s = _sample_weekly(train)
-        s = s[~s["excluded"].astype(bool) & s["death_180"].notna()]
+        s = s[~s["excluded"].astype(bool) & s["death_180"].notna()].reset_index(drop=True)
         duration, event = _survival_target(s)
-        X = _design(s.loc[duration.index])
+        X = _design(s)
         X = X.loc[:, X.std() > 0]  # a constant column (e.g. a never-missing part's flag) cannot be fitted
         self.columns = list(X.columns)
         data = X.assign(duration=duration, event=event)
@@ -257,11 +273,12 @@ class M5Survival:
         day = day.reset_index(drop=True)
         X = _design(day)[self.columns]
         hazard = self.cph.predict_partial_hazard(X).reset_index(drop=True)
-        pegged = day["excluded"].astype(bool)
-        g = 100 - _day_pct(hazard.where(~pegged), day["date"])
+        ok = _gradable(day)
+        g = 100 - _day_pct(hazard.where(ok), day["date"])
         coef = self.cph.params_
         terms = X.mul(coef, axis=1)
         contribs = []
-        for _, row in terms.iterrows():
-            contribs.append({p: float(row.get(p, 0.0) + row.get(f"{p} missing", 0.0)) for p in PART_NAMES})
+        for i, (_, row) in enumerate(terms.iterrows()):
+            contribs.append({p: float(row.get(p, 0.0) + row.get(f"{p} missing", 0.0)) for p in PART_NAMES}
+                            if ok.iloc[i] else {})
         return _out(day, g, contribs, _confidence(day))

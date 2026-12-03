@@ -99,6 +99,15 @@ def extra_parts(onchain: pd.DataFrame, news: pd.DataFrame, days: pd.DataFrame, s
     return out[["slug", "date", "onchain_health", "news_tone"]]
 
 
+def core_met(present: pd.DataFrame) -> pd.Series:
+    """CORE_RULE on a frame of booleans (True = part present); a missing column counts as absent."""
+    def has(*names):
+        cols = [present[n] if n in present else pd.Series(False, index=present.index) for n in names]
+        return np.logical_or.reduce(cols)
+
+    return has("Durability", "Drawdown") & has("Liquidity") & has("Volatility", "Tail risk")
+
+
 def grade(ranks: pd.DataFrame, weights: dict) -> pd.DataFrame:
     w = pd.Series({p: float(weights[p]) for p in PART_NAMES if p in weights})
     r = ranks[list(w.index)]
@@ -106,11 +115,7 @@ def grade(ranks: pd.DataFrame, weights: dict) -> pd.DataFrame:
     present_w = present.mul(w, axis=1).sum(axis=1)
     mean = r.fillna(0).mul(w, axis=1).sum(axis=1) / present_w.where(present_w > 0)
 
-    def has(*names):
-        cols = [present[n] if n in present else pd.Series(False, index=r.index) for n in names]
-        return np.logical_or.reduce(cols)
-
-    core = has("Durability", "Drawdown") & has("Liquidity") & has("Volatility", "Tail risk")
+    core = core_met(present)
     excluded = ranks["excluded"].astype(bool) if "excluded" in ranks else pd.Series(False, index=r.index)
     status = np.where(excluded, "pegged", np.where(core, "graded", "not_graded"))
 

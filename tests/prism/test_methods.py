@@ -169,8 +169,41 @@ def test_m5_grade_orders_a_weak_coin_below_a_strong_coin(toy_train, toy_day):
     assert out.grade.iloc[0] > out.grade.iloc[1]
 
 
-def test_scoring_does_not_use_labels(toy_train, toy_day):
-    m = M3Logistic().fit(toy_train)
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_scoring_does_not_use_labels(method, toy_train, toy_day):
+    m = method.fit(toy_train)
     a = m.score(toy_day)
-    b = m.score(toy_day.assign(crash=True, death_180=True))
+    flipped = toy_day.assign(crash=True, death_180=True, last_row_days_180=1.0, fwd_max_drawdown_90=-0.9)
+    b = m.score(flipped)
     pd.testing.assert_series_equal(a.grade, b.grade)
+
+
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_excluded_and_non_core_rows_get_nan_grade_and_no_contributions(method, toy_train, toy_day):
+    day = toy_day.copy()
+    day.loc[day.index[0], "excluded"] = True
+    day.loc[day.index[1], "Liquidity"] = np.nan  # core rule fails
+    out = method.fit(toy_train).score(day)
+    assert out.grade.iloc[:2].isna().all()
+    assert out.contributions.iloc[0] == {} and out.contributions.iloc[1] == {}
+    assert out.grade.iloc[2:].between(0, 100).all()
+    if method.name in ("M4", "M5"):  # percentile pool is the passing rows only
+        assert out.grade.iloc[2:].min() == pytest.approx(0) and out.grade.iloc[2:].max() == pytest.approx(100)
+
+
+def test_all_methods_grade_the_same_coin_set(toy_train, toy_day):
+    day = toy_day.copy()
+    day.loc[day.index[0], "excluded"] = True
+    day.loc[day.index[1], "Liquidity"] = np.nan
+    masks = {m.name: m.fit(toy_train).score(day).grade.notna().tolist() for m in ALL_METHODS}
+    assert all(v == masks["M1"] for v in masks.values())
+
+
+@pytest.mark.parametrize("make", [M3Logistic, M4Boosted, M5Survival])
+def test_fit_ignores_index_labels(make, toy_train, toy_day):
+    dup = toy_train.copy()
+    dup.index = np.arange(len(dup)) % 50  # repeated labels, as after concatenating yearly frames
+    dup.attrs["cutoff"] = CUTOFF
+    a = make().fit(toy_train).score(toy_day)
+    b = make().fit(dup).score(toy_day.set_axis(np.arange(len(toy_day)) % 5))
+    np.testing.assert_allclose(a.grade.to_numpy(), b.grade.to_numpy())
