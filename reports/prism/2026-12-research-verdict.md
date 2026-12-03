@@ -1,5 +1,22 @@
 # Prism Score research verdict (December 2026, re-run after the final fix wave)
 
+## Owner's decision (4 Dec 2026, after the R23 flag): ship 30 / 50 / 10 / 10
+
+The owner chose the learned weights, rounded: **Liquidity 30, Volatility 50, Drawdown 10, Tail risk 10**, with every other part 0 and long_share 0.5. They were run once through the same walk-forward, with nothing tuned (`reports/prism/walkforward_m2_final_30_50_10_10.csv`).
+
+| Mean 2018–2026 | auc_crash | auc_death | Median daily rank change | Bottom-decile crash / death | Top-decile crash / death |
+|---|---|---|---|---|---|
+| Final (30/50/10/10) | 0.695 | 0.736 | 0.760 | 65.0% / 23.5% | 24.2% / 1.3% |
+| M3 (learned, out-of-sample) | 0.693 | 0.729 | 0.873 | 64.9% / 22.6% | 24.2% / 2.0% |
+| M2 (45/35/10/10) | 0.663 | 0.802 | 0.752 | 62.0% / 26.7% | 27.2% / 1.0% |
+| M0 (today's score) | 0.478 | 0.507 | 6.332 | 45.6% / 7.6% | 49.0% / 7.0% |
+
+- **Wins against M0:** the final weights beat it in 9 of 9 years on both crash and death, with stable ranks.
+- **Against M3:** they match it on crash and are slightly better on death, with steadier ranks.
+- **Caveat:** these weights are rounded from M3's learned means, which were computed over the test years, so their own numbers are not independent evidence. M3's per-year learned weights are the clean evidence, and the plan-2 shadow run is the forward test.
+
+The sections below are the verdict as written before this decision. Where they recommend M2 at 45/35/10/10, this decision supersedes them.
+
 **The out-of-sample evidence is M3**, whose weights are learned before each test year: mean auc_crash 0.693, auc_death 0.729, beats M0 in 9 of 9 years on both outcomes, rank change 0.805. M3's learned weights now settle on Volatility .4890, Liquidity .2848, Drawdown .1235 and Tail risk .0891 (mean over the nine fits).
 
 **Flag for the owner (R23): M3's weights moved away from M2's.** Against the owner's 45/35/10/10, M3 now gives Liquidity .2848 (-.165) and Volatility .4890 (+.139). Both moves are larger than 0.10. The owner's weights are kept as set and are not re-chosen here; the owner should decide whether M2's weights should follow.
