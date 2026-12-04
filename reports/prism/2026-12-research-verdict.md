@@ -1,19 +1,32 @@
 # Prism Score research verdict (December 2026, re-run after the final fix wave)
 
-## Owner's decision (4 Dec 2026, after the R23 flag): ship 30 / 50 / 10 / 10
+## Owner's decision (4 Dec 2026): ship 30 / 50 / 10 / 10, after the pegged-asset sweep
 
-The owner chose the learned weights, rounded: **Liquidity 30, Volatility 50, Drawdown 10, Tail risk 10**, with every other part 0 and long_share 0.5. They were run once through the same walk-forward, with nothing tuned (`reports/prism/walkforward_m2_final_30_50_10_10.csv`).
+The owner chose the learned weights, rounded: **Liquidity 30, Volatility 50, Drawdown 10, Tail risk 10**, with every other part 0 and long_share 0.5. These numbers are from the re-run after the pegged-asset sweep:
+- stablecoins, gold and commodity tokens (tokenised uranium `xu3o8` included), wrapped and staked coins, and tokenised stocks and funds are left out;
+- coins whose price has stopped updating are left out;
+- the rules are applied point in time.
+
+Nothing was tuned on 2018–2026 (`reports/prism/walkforward_m2_final_30_50_10_10.csv`, `walkforward_all.csv`).
 
 | Mean 2018–2026 | auc_crash | auc_death | Median daily rank change | Bottom-decile crash / death | Top-decile crash / death |
 |---|---|---|---|---|---|
-| Final (30/50/10/10) | 0.695 | 0.736 | 0.760 | 65.0% / 23.5% | 24.2% / 1.3% |
-| M3 (learned, out-of-sample) | 0.693 | 0.729 | 0.873 | 64.9% / 22.6% | 24.2% / 2.0% |
-| M2 (45/35/10/10) | 0.663 | 0.802 | 0.752 | 62.0% / 26.7% | 27.2% / 1.0% |
-| M0 (today's score) | 0.478 | 0.507 | 6.332 | 45.6% / 7.6% | 49.0% / 7.0% |
+| Final (30/50/10/10) | 0.690 | 0.742 | 0.769 | 65.1% / 23.5% | 25.4% / 1.1% |
+| M3 (learned, out-of-sample) | 0.687 | 0.738 | 0.860 | 64.9% / 22.8% | 25.5% / 1.5% |
+| M2 (45/35/10/10) | 0.659 | 0.807 | 0.758 | 62.1% / 26.7% | 28.0% / 0.7% |
+| M0 (today's score) | 0.477 | 0.507 | 6.358 | 45.8% / 7.6% | 49.6% / 7.0% |
 
 - **Wins against M0:** the final weights beat it in 9 of 9 years on both crash and death, with stable ranks.
-- **Against M3:** they match it on crash and are slightly better on death, with steadier ranks.
+- **Against M3:** they match it on crash (0.690 vs 0.687) and on death (0.742 vs 0.738), with steadier ranks.
+- **M3's learned weights** now average Liquidity .292, Volatility .485, Drawdown .115 and Tail risk .093, so 30/50/10/10 is their rounding.
+- **Winners under the win rule:** M1, M2, M3 and M5. M4 beats M0 every year but now fails the stability rule (its ranks move about as much as M0's).
 - **Caveat:** these weights are rounded from M3's learned means, which were computed over the test years, so their own numbers are not independent evidence. M3's per-year learned weights are the clean evidence, and the plan-2 shadow run is the forward test.
+
+**Latest day (2026-12-01).**
+- **Graded:** 747 of 1,000 listed coins. Bands: 0–39: 299, 40–69: 224, 70–100: 224.
+- **Big coins:** bitcoin 98.7, bnb 98.3, solana 97.1, ethereum 96.3, dogecoin 95.9, xrp 95.2.
+- **Pegged coins:** no stablecoin or gold token is graded (tether-gold, pax-gold, solstice-eusx and fidelity-digital-dollar all show not graded).
+- **Exchange tokens stay graded** (htx, mx-token, sun-token, tron and others rank near the top because their exchanges steady their prices). This is the owner's decision of 4 Dec 2026: they are real coins.
 
 The sections below are the verdict as written before this decision. Where they recommend M2 at 45/35/10/10, this decision supersedes them.
 

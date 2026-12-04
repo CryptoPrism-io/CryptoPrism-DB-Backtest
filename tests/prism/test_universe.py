@@ -92,6 +92,11 @@ def test_contract_missed_slugs_are_excluded():
     assert not is_excluded("bitcoin", "BTC")
 
 
+def test_tokenised_uranium_is_a_commodity():
+    # Found ranking near the top on 2026-12-01 after the pegged-asset sweep.
+    assert is_excluded("xu3o8", "XU3O8")
+
+
 def test_fiat_codes_match_whole_tokens_or_short_affixes_only():
     assert is_excluded("x1", "USDT") and is_excluded("x2", "EURC") and is_excluded("x3", "TGBP")
     assert not is_excluded("neuralai", "NEURAL")

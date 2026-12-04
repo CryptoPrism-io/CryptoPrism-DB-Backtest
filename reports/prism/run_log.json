@@ -1,20 +1,20 @@
 {
  "runtimes_s": {
-  "M0Baseline": 36.08703804016113,
-  "M1Equal": 93.89740490913391,
-  "owner_m2": 62.63103699684143,
-  "M3Logistic": 98.70541620254517,
-  "M4Boosted": 100.69872879981995,
-  "M5Survival": 260.2527048587799,
-  "single:Durability": 84.69931101799011,
-  "single:Momentum": 74.23762369155884,
-  "single:Drawdown": 75.96721696853638,
-  "single:Tail risk": 62.423980951309204,
-  "single:Volatility": 62.37895607948303,
-  "single:Liquidity": 62.449995040893555,
-  "single:Risk-adjusted return": 61.48611402511597,
-  "single:On-chain health": 42.009862184524536,
-  "single:News tone": 54.058836936950684
+  "M0Baseline": 75.84766697883606,
+  "M1Equal": 116.80095911026001,
+  "owner_m2": 81.15307402610779,
+  "M3Logistic": 66.89472198486328,
+  "M4Boosted": 58.79000186920166,
+  "M5Survival": 126.82576704025269,
+  "single:Durability": 60.82202911376953,
+  "single:Momentum": 61.115943908691406,
+  "single:Drawdown": 62.724907875061035,
+  "single:Tail risk": 61.419973850250244,
+  "single:Volatility": 65.6231517791748,
+  "single:Liquidity": 83.99614715576172,
+  "single:Risk-adjusted return": 67.7511899471283,
+  "single:On-chain health": 46.42495107650757,
+  "single:News tone": 49.28085422515869
  },
  "failures": []
 }

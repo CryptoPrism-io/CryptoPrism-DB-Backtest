@@ -80,7 +80,7 @@ CONTRACT_STABLE_IDS = {
     "fidelity-digital-dollar", "liquity-v2", "solstice-usx", "tether-usat", "solstice-eusx",
     "xsgd", "frankencoin", "kgst",
 }
-CONTRACT_COMMODITY_IDS = {"tether-gold", "pax-gold"}
+CONTRACT_COMMODITY_IDS = {"tether-gold", "pax-gold", "xu3o8"}  # xu3o8: tokenised uranium, added 2026-12-04
 
 _STABLE_SYMBOLS = {"DAI", "FRAX", "BUSD", "GUSD", "LUSD", "MIM"}
 FIAT_CODES = ("USD", "EUR", "GBP", "CHF", "SGD", "JPY", "AUD", "CAD", "KGS")
