@@ -2,5 +2,5 @@ method,all_years_beaten_crash,all_years_beaten_death,all_stable,all_wins,2019+_y
 M1,9,9,True,True,8,8,True,True
 M2,9,9,True,True,8,8,True,True
 M3,9,9,True,True,8,8,True,True
-M4,9,9,True,True,8,8,False,False
+M4,9,9,False,False,8,8,False,False
 M5,9,9,True,True,8,8,True,True

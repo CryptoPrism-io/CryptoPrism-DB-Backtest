@@ -12,7 +12,7 @@ def test_stablecoins_wrapped_and_tokenised_are_excluded():
 
 def test_universe_marks_exclusions_and_drops_nonpositive_closes(ohlcv_rows):
     u = daily_universe(ohlcv_rows)
-    assert set(u.columns) == {"slug", "date", "excluded"}
+    assert set(u.columns) == {"slug", "date", "excluded", "asset_class", "price_stale"}
     assert u.query("slug == 'tether'").excluded.all()
     assert len(u.query("slug == 'bitcoin'")) == 1
 
@@ -66,3 +66,85 @@ def test_neural_named_tokens_are_not_euro_coins_but_euro_coins_stay_excluded():
     assert not is_excluded("neur-sh", "NEUR")
     assert not is_excluded("neurahub", "NEURA")
     assert is_excluded("euro-coin", "EURC")
+
+
+# ---- pegged-asset contract (3 Dec 2026) ----
+import numpy as np
+import pandas as pd
+from prism.universe import daily_universe as _du
+
+
+def _series(slug, symbol, closes, start="2024-01-01"):
+    d = pd.date_range(start, periods=len(closes))
+    return pd.DataFrame({"slug": slug, "symbol": symbol, "date": d, "close": closes})
+
+
+def _wavy(n, seed, vol=0.03, base=100.0):
+    r = np.random.default_rng(seed).normal(0, vol, n)
+    return base * np.exp(np.cumsum(r))
+
+
+def test_contract_missed_slugs_are_excluded():
+    for slug, sym in [("fidelity-digital-dollar", "FIDD"), ("liquity-v2", "BOLD"), ("solstice-usx", "USX"),
+                      ("tether-usat", "USAT"), ("solstice-eusx", "EUSX"), ("xsgd", "XSGD"),
+                      ("frankencoin", "ZCHF"), ("kgst", "KGST"), ("tether-gold", "XAUT"), ("pax-gold", "PAXG")]:
+        assert is_excluded(slug, sym), slug
+    assert not is_excluded("bitcoin", "BTC")
+
+
+def test_tokenised_uranium_is_a_commodity():
+    # Found ranking near the top on 2026-12-01 after the pegged-asset sweep.
+    assert is_excluded("xu3o8", "XU3O8")
+
+
+def test_fiat_codes_match_whole_tokens_or_short_affixes_only():
+    assert is_excluded("x1", "USDT") and is_excluded("x2", "EURC") and is_excluded("x3", "TGBP")
+    assert not is_excluded("neuralai", "NEURAL")
+    assert not is_excluded("some-neural", "NEURAL")  # not in the allow-list, still not a fiat code
+    assert not is_excluded("audius", "AUDIO")
+
+
+def test_giggle_fund_and_neural_stay_in_the_universe():
+    rows = pd.concat([_series("neuralai", "NEURAL", _wavy(60, 1)), _series("giggle-fund", "GIGGLE", _wavy(60, 2))])
+    u = _du(rows)
+    assert not u.excluded.any() and (u.asset_class == "crypto").all()
+
+
+def test_behaviour_only_usd_peg_is_caught():
+    rows = _series("mystery-coin", "MYST", 1 + np.random.default_rng(3).normal(0, 0.004, 120))
+    u = _du(rows)
+    last = u.iloc[-1]
+    assert last.asset_class == "stablecoin" and last.excluded
+    assert not u.iloc[:20].excluded.any()  # fewer than 30 rows of history: not yet decided
+
+
+def test_behaviour_only_non_usd_fiat_peg_is_caught():
+    rows = _series("mystery-sgd", "MSGD", 0.74 + np.random.default_rng(4).normal(0, 0.002, 120))
+    assert _du(rows).iloc[-1].excluded
+
+
+def test_stale_series_is_caught_and_not_a_peg():
+    rows = _series("frozen", "FRZ", np.full(60, 0.37))
+    last = _du(rows).iloc[-1]
+    assert last.price_stale and last.excluded and last.asset_class == "crypto"
+
+
+def test_volatile_coin_is_not_stale_or_pegged():
+    last = _du(_series("wild", "WLD", _wavy(120, 5))).iloc[-1]
+    assert not last.excluded and not last.price_stale and last.asset_class == "crypto"
+
+
+def test_point_in_time_a_later_peg_is_not_excluded_earlier():
+    closes = np.concatenate([_wavy(150, 6, base=50.0), np.full(200, 1.0) + np.random.default_rng(7).normal(0, 0.002, 200)])
+    u = _du(_series("depegged-later", "DPL", closes))
+    assert not u.iloc[:150].excluded.any()
+    assert u.iloc[-1].excluded
+    # same prefix, truncated: identical flags (no look-ahead)
+    u2 = _du(_series("depegged-later", "DPL", closes[:150]))
+    assert (u2.excluded.to_numpy() == u.iloc[:150].excluded.to_numpy()).all()
+
+
+def test_gold_named_slug_needs_low_volatility():
+    assert _du(_series("some-gold-miner", "SGM", _wavy(80, 8))).iloc[-1].asset_class == "crypto"
+    calm = _series("gold-backed-x", "GBX", 2300 * np.exp(np.cumsum(np.random.default_rng(9).normal(0, 0.003, 80))))
+    assert _du(calm).iloc[-1].asset_class == "commodity"
