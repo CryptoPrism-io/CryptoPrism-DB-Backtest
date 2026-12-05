@@ -155,3 +155,19 @@ def test_ranks_are_per_day():
     day2 = out[out.date == DAY2].set_index("slug")
     assert day2.loc["bitcoin", "trend_c"] == 100.0
     assert out[out.date == DAY].set_index("slug").loc["bitcoin", "trend_c"] == 0.0
+
+
+def test_bitcoin_rar_b_uses_its_five_defined_ratios():
+    f = _features()
+    f.loc[f.slug == "alpha", ["information_s", "information_l"]] = np.nan
+    out = _by_slug(reads(f, _graded(f), _panel(), 0.67))
+    assert 0.0 <= out.loc["bitcoin", "rar_b"] <= 100.0
+    assert np.isnan(out.loc["alpha", "rar_b"])
+    assert np.isnan(out.loc["bitcoin", "rar_c"])
+
+
+def test_duplicate_panel_keys_fail_loudly():
+    f = _features()
+    p = pd.concat([_panel(), _panel().head(1)], ignore_index=True)
+    with pytest.raises(pd.errors.MergeError):
+        reads(f, _graded(f), p, 0.67)

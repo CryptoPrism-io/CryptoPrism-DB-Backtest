@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from prism.grade import blend, day_pct, gradable
-from trend.features import WINDOWS
+from trend.features import BENCHMARK, WINDOWS
 
 MIN_TREND_DAYS = 90  # days since the slug's first OHLCV row
 
@@ -69,13 +69,17 @@ def reads(features: pd.DataFrame, graded: pd.Series, panel: pd.DataFrame,
     # dip <= 0, so ranking it directly puts the shallowest dip on top
     out["quality"] = combine(blended("up_share"), blended("dip"))
     out["rar_a"] = combine(blended("sortino"))
-    out["rar_b"] = combine(*(blended(r) for r in RATIOS))
+    ratios = pd.concat({r: blended(r) for r in RATIOS}, axis=1)
+    # Information is undefined for the benchmark against itself, so Bitcoin averages the other five.
+    mean_ratio = ratios.mean(axis=1, skipna=False).where(
+        f["slug"] != BENCHMARK, ratios.drop(columns="information").mean(axis=1, skipna=False))
+    out["rar_b"] = rank(mean_ratio)
     out["rar_c"] = combine(blended("resid"))
     out["base_return"] = out["trend_c"]
     out["base_vol"] = 100.0 - combine(blended("vol"))
 
     pillars = f[["slug", "date"]].merge(
-        panel[["slug", "date", *DMV_BASELINES.values()]], on=["slug", "date"], how="left")
+        panel[["slug", "date", *DMV_BASELINES.values()]], on=["slug", "date"], how="left", validate="many_to_one")
     for name, col in DMV_BASELINES.items():
         out[name] = rank(pd.Series(pillars[col].to_numpy(), index=f.index))
     return out[["slug", "date", *READ_COLS]]
