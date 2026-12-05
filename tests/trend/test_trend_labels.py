@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from trend.labels import forward_labels
+from trend.labels import forward_labels, skip_day_labels
 
 START = pd.Timestamp("2021-01-01")
 
@@ -102,3 +102,25 @@ def test_volatility_minimum_returns():
     sparse = sparse[sparse.index % 2 == 0]  # no exact 1-day steps: no returns
     out2 = forward_labels(sparse, _graded(sparse, {"s"}), AS_OF)
     assert out2.fwd_vol_14.isna().all()
+
+
+def test_skip_day_label_starts_at_t_plus_1():
+    # a: jumps 10% on day 1, then flat; b: flat. Skipping day 1 removes a's jump.
+    a = np.full(40, 110.0)
+    a[0] = 100.0
+    ohlcv = pd.concat([_coin("a", a), _coin("b", np.full(40, 100.0)), _coin("c", np.full(40, 100.0))])
+    out = skip_day_labels(ohlcv, _graded(ohlcv, {"a", "b", "c"}), AS_OF)
+    assert _at(out, "a").rel_1d == pytest.approx(0.10)
+    assert _at(out, "a").skip_rel_14 == pytest.approx(0.0)
+    full = forward_labels(ohlcv, _graded(ohlcv, {"a", "b", "c"}), AS_OF)
+    assert _at(full, "a").fwd_rel_14 == pytest.approx(0.10)
+
+
+def test_skip_day_label_is_nan_without_a_t_plus_1_row():
+    c = _coin("a", np.full(40, 100.0))
+    ohlcv = pd.concat([c[c.date != START + pd.Timedelta(days=1)],
+                       _coin("b", np.full(40, 100.0))])
+    out = skip_day_labels(ohlcv, _graded(ohlcv, {"a", "b"}), AS_OF)
+    row = _at(out, "a")
+    assert np.isnan(row.rel_1d) and np.isnan(row.skip_rel_14) and np.isnan(row.skip_rel_28)
+    assert _at(out, "b").skip_rel_14 == pytest.approx(0.0)

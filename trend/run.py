@@ -5,7 +5,8 @@ chosen on 2014-2017 only; nothing is tuned on the test years 2018-2026.
 
 Features, the graded set, labels and reads are cached under data/trend/. Each cache file name
 carries a hash of the trend source files it depends on, so a code change rebuilds it.
-`--fresh` deletes the cache first.
+`--fresh` deletes the cache first. `--skip-day` writes only reports/trend/skip_day_check.csv
+(see `skip_day_check`); it leaves the official outputs alone.
 """
 import hashlib
 import json
@@ -19,9 +20,9 @@ import pandas as pd
 
 from prism.research import load_ohlcv
 from trend.direction import choose_strong, direction
-from trend.evaluate import HORIZONS, READS, SIMPLICITY, year_table, verdict
+from trend.evaluate import HORIZONS, READS, SIMPLICITY, _daily_spearman, year_table, verdict
 from trend.features import window_features
-from trend.labels import forward_labels
+from trend.labels import forward_labels, skip_day_labels
 from trend.reads import READ_COLS, graded_for_trend, reads
 
 PANEL = Path("data/prism/panel_0.5.parquet")
@@ -82,9 +83,9 @@ def load_inputs():
     labels = _cached("labels", ("labels", "reads"), lambda: forward_labels(ohlcv, graded_df, as_of))
 
     g = features[["slug", "date"]].merge(graded_df, on=["slug", "date"], how="left")
-    graded = pd.Series(g["graded"].fillna(False).to_numpy(bool), index=features.index)
+    graded = pd.Series(g["graded"].astype("boolean").fillna(False).to_numpy(bool), index=features.index)
     dmv = panel[["slug", "date", "Durability", "Momentum", "Risk-adjusted return"]]
-    return ohlcv, as_of, features, graded, dmv, labels
+    return ohlcv, as_of, features, graded, graded_df, dmv, labels
 
 
 def reads_for(features, graded, dmv, long_share) -> pd.DataFrame:
@@ -196,6 +197,41 @@ def direction_check(ohlcv, features, graded, long_share, strong) -> dict:
     }
 
 
+SKIP_COLUMNS = ["base_return", "trend_a", "trend_b", "rar_c",
+                "base_dmv_momentum", "base_dmv_valuation", "base_dmv_durability"]
+SKIP_LABELS = {"fwd_rel_14": "label_14", "skip_rel_14": "skip_14",
+               "fwd_rel_28": "label_28", "skip_rel_28": "skip_28", "rel_1d": "one_day"}
+
+
+def skip_day_check(chosen, labels, skip, years) -> pd.DataFrame:
+    """Per-year mean daily Spearman of each SKIP_COLUMNS read against the official label, the
+    label that skips day 1, and the 1-day return alone. Every cell uses the same coin-days: rows
+    where all SKIP_COLUMNS and all five labels are known."""
+    df = chosen.merge(labels[["slug", "date", "fwd_rel_14", "fwd_rel_28"]], on=["slug", "date"])
+    df = df.merge(skip, on=["slug", "date"])
+    df = df[df["date"].dt.year.isin(years)].dropna(subset=[*SKIP_COLUMNS, *SKIP_LABELS])
+    rows = []
+    for col in SKIP_COLUMNS:
+        for lab, name in SKIP_LABELS.items():
+            rho = _daily_spearman(df["date"], df[col], df[lab])
+            for y, v in rho.groupby(rho.index.year).mean().items():
+                rows.append({"column": col, "label": name, "year": int(y), "spearman": float(v)})
+    return pd.DataFrame(rows)
+
+
+def run_skip_day() -> None:
+    ohlcv, as_of, features, graded, graded_df, dmv, labels = load_inputs()
+    ls = json.loads((OUT / "choices.json").read_text())["long_share"]
+    chosen = reads_for(features, graded, dmv, ls)
+    skip = skip_day_labels(ohlcv, graded_df, as_of)
+    t = skip_day_check(chosen, labels, skip, TEST_YEARS)
+    t.to_csv(OUT / "skip_day_check.csv", index=False)
+    summary = t.groupby(["column", "label"])["spearman"].agg(
+        mean="mean", negative_years=lambda s: int((s < 0).sum()), years="size")
+    print(summary.unstack("label").round(4).to_string())
+    log("skip_day_check.csv written")
+
+
 def _json(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, indent=2, default=lambda o: o.item() if hasattr(o, "item") else str(o)) + "\n")
 
@@ -203,8 +239,11 @@ def _json(path: Path, obj) -> None:
 def main(argv: list[str]) -> None:
     if "--fresh" in argv and CACHE.exists():
         shutil.rmtree(CACHE)
+    if "--skip-day" in argv:
+        run_skip_day()
+        return
     OUT.mkdir(parents=True, exist_ok=True)
-    ohlcv, as_of, features, graded, dmv, labels = load_inputs()
+    ohlcv, as_of, features, graded, _, dmv, labels = load_inputs()
 
     choices = choose_long_share(features, graded, dmv, labels)
     ls = choices["long_share"]

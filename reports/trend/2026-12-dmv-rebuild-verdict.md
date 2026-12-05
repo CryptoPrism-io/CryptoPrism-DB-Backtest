@@ -2,14 +2,18 @@
 
 ## Headline
 
-**All three reads fall back to their baseline.** No candidate passed the bar fixed in the spec.
-- **Trend** ships plain past return (`base_return`). No candidate beat both baselines in 6 of 9 years at both horizons.
-- **Trend quality** ships inverse past volatility (`base_vol`). The new quality read never beat it (0 of 9 years at both horizons).
-- **Risk-adjusted return** ships plain past return (`base_return`). No candidate beat today's Valuation pillar in more than 4 of 9 years.
+**No candidate passed the win rule; the code falls back to the baseline for all three reads.**
+- **Trend:** trend_b beats plain return in 6 of 9 years at both horizons and is steadier (rank change 3.82 vs 4.39). It fails only against today's Momentum pillar (1 / 0 years). The code then falls back to plain past return (`base_return`).
+- **Trend quality:** falls back to inverse past volatility (`base_vol`). The new quality read never beat it (0 of 9 years at both horizons).
+- **Risk-adjusted return:** rar_c beats plain return in 7 of 9 years at both horizons and is steadier (4.15 vs 4.41). It fails only against today's Valuation pillar (3 / 3 years). The code then falls back to plain past return.
+
+For Trend and Risk-adjusted return, the spec's fallback condition ("no candidate beats plain return") was not met: candidates did beat plain return. They lost only to today's DMV pillar, and they lost there because that pillar sits closer to zero on a bar where every return read is negative (see "Why everything fell back"). Shipping plain return in that case was a choice, not something the spec's text required.
+
+**Owner decision (5 Dec).** After seeing this verdict, the owner chose the **honest past read**: the reads ship as descriptions of what happened, with no forecast claim. Trend = blended past-return rank; Trend quality = inverse past-volatility rank. For Risk-adjusted return, rar_c (return beyond Bitcoin's pull, the beta residual) is a distinct and steadier past read, and is a candidate meaning for Risk-adjusted return in plan 2. Otherwise Risk-adjusted return would duplicate Trend.
 
 The second finding matters as much as the first. **Over the next 2 to 4 weeks, coins that went up the most tend to do slightly worse than the median coin.** Every return-based read has a negative mean Spearman with forward relative return (about -0.03 to -0.04). Plain return is the most negative of all. So "Trend" and "Risk-adjusted return" are descriptions of what happened, not forecasts. That fits the spec's non-goal ("predicting returns"), but the app and API docs must not suggest that a high Trend rank means the coin will keep outperforming.
 
-Today's DMV pillars "beat" plain return in most years only because they sit closer to zero (they carry less of this reversal), not because they predict anything. See "Why everything fell back". Today's Durability is worse than useless for steadiness: its Spearman with forward steadiness is negative in all 9 years.
+Today's DMV pillars "beat" plain return in most years only because they sit closer to zero (they carry less of this reversal), not because they predict anything. See "Why everything fell back". About a third of the reversal is a one-day bounce off the shared close on day t, not a 2-4 week effect; see "Skip-a-day check". Today's Durability is worse than useless for steadiness: its Spearman with forward steadiness is negative in all 9 years.
 
 Data: OHLCV 2013-04-28 to 2026-12-01. Graded set: Prism's graded set (`panel_0.5.parquet`) plus at least 90 days since the coin's first OHLCV row. long_share and the "strong" cuts were chosen on 2014-2017 only. Test years 2018-2026 (9 years). **2026 is partial** (to 1 Dec, and 28-day labels stop at 3 Nov). All numbers come from `trend/run.py` (`.venv-prism/bin/python -m trend.run`):
 - `reports/trend/year_table.csv`: every (read, column, horizon, year);
@@ -29,12 +33,35 @@ Over the next 2 to 4 weeks, crypto shows a **short-term reversal** among graded 
 
 The win rule compares **signed** Spearman: a read "beats" another when its Spearman is higher. With every read below zero, the read closest to zero wins. Closest to zero means the read carries the least of the reversal, not that it is the best trend read.
 - Today's Momentum is at -0.014 / -0.021 and today's Valuation at -0.021 / -0.032. Both sit closer to zero than any new candidate. So they "beat" every new candidate in most years, and they "beat" plain return in 6 or 7 of 9 years.
-- The new candidates beat plain return in 5 to 8 years each, because they too dilute pure return. rar_c beats it 7 / 7 and is steadier. Against today's DMV, no candidate wins more than 4 of 9 years.
-- Old DMV wins by being noisier and less tied to return: today's Momentum has the jumpiest ranks of any read (rank change 8.48 against 4.39 for plain return). It does not win by carrying more information.
+- The new candidates beat plain return in 5 to 8 years each. trend_b beats it 6 / 6 and is steadier; rar_c beats it 7 / 7 and is steadier. Against today's DMV, no candidate wins more than 4 of 9 years.
+- Old DMV wins by being closer to zero, not by carrying more information. Today's Momentum is also noisy (rank change 8.48, the jumpiest read, against 4.39 for plain return); today's Valuation is not (2.57).
 
-**This is a finding about the bar as well as about the candidates.** The spec asked each read to "line up with the next 2-4 weeks' relative performance" better than plain return. Past return lines up *against* future relative performance at this horizon. So for Trend and Risk-adjusted return, the bar rewards a read for looking less like a trend. Any honest trend read will fail it, and a read made of noise would pass. The rule fell back to plain return, as the spec says it should. The owner should decide whether these two reads should be judged as descriptions (does the rank match the move that happened, is it steady day to day) rather than as forecasts.
+**This is a finding about the bar as well as about the candidates.** The spec asked each read to "line up with the next 2-4 weeks' relative performance" better than plain return. Past return lines up *against* future relative performance at this horizon. So for Trend and Risk-adjusted return, the bar rewards a read for looking less like a trend. Any honest trend read will fail it, and a static order with no information (alphabetical, say) would pass, with Spearman near 0 and rank change near 0. The code fell back to plain return even though trend_b and rar_c beat plain return and are steadier; the spec's text names only the case where no candidate beats plain return. The owner has since chosen to judge these reads as descriptions of the past (see "Owner decision (5 Dec)" above).
 
 Trend quality is different. Its labels (forward dip and volatility) do follow the past, and every quality read is positive. It fell back for a plain reason: inverse past volatility predicts future steadiness better (0.48 against 0.26-0.28), every year.
+
+## Skip-a-day check
+
+The past-return feature and the forward label share one price: close on day t. Noise or a bad print in that close pushes past return up and forward return down at the same time. To size this, each read was re-scored against a label that **skips day 1**: the return over (t+1, t+h], from the row dated exactly t+1 to the same end row as the official label, minus the graded median that day. The 1-day return alone (t to t+1, relative) was scored too. Robustness only: the official year table and the verdict are unchanged.
+
+Mean of the nine yearly Spearmans, 2018-2026, on coin-days where all seven columns and all five labels are known (`reports/trend/skip_day_check.csv`, `python -m trend.run --skip-day`). Negative years out of 9 in brackets.
+
+| Column | Official 14d | Skip-a-day 14d | Official 28d | Skip-a-day 28d | 1 day alone |
+|---|---|---|---|---|---|
+| base_return (plain return) | -0.040 (8) | -0.025 (7) | -0.043 (9) | -0.032 (7) | -0.046 (9) |
+| trend_a | -0.033 (9) | -0.024 (7) | -0.039 (9) | -0.033 (7) | -0.032 (9) |
+| trend_b | -0.026 (8) | -0.014 (6) | -0.031 (9) | -0.023 (8) | -0.042 (9) |
+| rar_c | -0.033 (7) | -0.020 (7) | -0.038 (7) | -0.029 (6) | -0.040 (9) |
+| base_dmv_momentum (today) | -0.014 (8) | -0.005 (5) | -0.021 (9) | -0.014 (7) | -0.031 (9) |
+| base_dmv_valuation (today) | -0.021 (9) | -0.013 (7) | -0.032 (9) | -0.027 (9) | -0.025 (9) |
+| base_dmv_durability (today) | -0.023 (9) | -0.018 (7) | -0.034 (9) | -0.030 (9) | -0.018 (9) |
+
+How much of the reversal is a one-day effect:
+- Every read is negative against the 1-day return in all 9 years. Plain return's 1-day Spearman (-0.046) is larger than its 14-day one.
+- Skipping day 1 cuts plain return's reversal by about 37% at 14 days (-0.040 to -0.025) and about 24% at 28 days (-0.043 to -0.032). So roughly a third of the 14-day reversal, and a quarter of the 28-day one, is a one-day bounce off close_t.
+- The rest is real: plain return is still negative in 7 of 9 years at both horizons after the skip (positive only in 2022 and 2026 at 14 days).
+- Today's Momentum drops to -0.005 at 14 days, about zero (negative in 5 of 9 years).
+- The ordering does not change. On the skip-a-day label, trend_b beats plain return in 6 / 6 years and rar_c in 7 / 7, but against today's Momentum trend_b wins 2 / 0 and against today's Valuation rar_c wins 3 / 4. The verdict would not flip.
 
 ## How each read was judged
 
@@ -42,7 +69,7 @@ Trend quality is different. Its labels (forward dip and volatility) do follow th
 - **Labels:** Trend and Risk-adjusted return use forward relative return (the coin's return over the next 14 or 28 days minus the median graded coin's). Trend quality uses the forward dip and minus the forward volatility (the mean of the two Spearmans), so higher means steadier.
 - **Fair comparison:** each read's candidates and baselines are scored only on the coin-days where all of them and the label are known.
 - **Win rule:** beat both baselines on Spearman in at least 6 of 9 years at 14 days and at 28 days, and have a lower median daily rank change than plain return.
-- **Rank change:** the median absolute day-to-day change in a coin's 0-100 rank, pooled over 2018-2026 (lower is steadier).
+- **Rank change:** the median absolute day-to-day change in a coin's 0-100 rank, pooled over 2018-2026 on each read's 14-day common coin-days (lower is steadier).
 
 ## Trend: falls back to plain return
 
@@ -207,6 +234,7 @@ In 2026, today's DMV pillars cover only two thirds of graded rows, so the 2026 c
 
 ## What was not tested
 
+- **A signed ADX.** trend_a ranks ADX(14) unsigned. ADX measures trend strength with no direction, so a coin in a strong downtrend gets a high ADX rank, and that lifts its Trend read. trend_a is therefore not a clean test of "returns plus trend tools". The computed reads were left as they are so the verdict reproduces. A signed ADX would make trend_a more like return, which is more negative under this bar, so it would still not win. Any production port must sign ADX by direction (for example ADX times the sign of +DI minus -DI).
 - **The 18 pattern bins.** They are covered only inside the old-DMV baseline (today's Momentum includes them). No candidate with pattern bins was built.
 - **Intraday reads.** Daily OHLCV only.
 - **Fundamentals.** No real valuation data exists for most coins (on-chain covers about 5).

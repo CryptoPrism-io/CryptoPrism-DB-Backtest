@@ -48,7 +48,11 @@ def reads(features: pd.DataFrame, graded: pd.Series, panel: pd.DataFrame,
     """Candidate and baseline reads keyed (slug, date), each a per-day 0-100 percentile among
     graded rows (NaN elsewhere). A short/long pair is ranked per window and blended with
     `prism.grade.blend` (which falls back to the window that exists); a read with several
-    inputs is the mean of their ranks, NaN when any input is NaN, then re-ranked."""
+    inputs is the mean of their ranks, NaN when any input is NaN, then re-ranked.
+
+    Known flaw, kept so the verdict reproduces: trend_a ranks adx_14 unsigned. ADX measures
+    trend strength with no direction, so a strong downtrend raises trend_a. A production port
+    must sign it by direction, e.g. adx * sign(+DI - -DI)."""
     f = _perfect_uptrends(features)
     date = f["date"]
     graded = graded.astype(bool)
