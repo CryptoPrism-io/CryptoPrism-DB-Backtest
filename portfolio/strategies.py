@@ -67,6 +67,12 @@ def _p1_day(grades, t):
     return None if d.empty else _top(d, N, ascending=False)
 
 
+def p1_picks(grades, t) -> list[str]:
+    """P1's picks on day t: top 25 by grade, ties by slug ascending."""
+    top = _p1_day(grades, t)
+    return [] if top is None else top["slug"].tolist()
+
+
 def p1(days, grades) -> dict:
     out = {}
     for t in days:
