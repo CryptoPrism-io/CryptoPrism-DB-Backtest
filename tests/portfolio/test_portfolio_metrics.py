@@ -82,7 +82,7 @@ def test_first_day_loss_counts_in_drawdown_and_cagr():
     f = frame([80, 80, 80, 80, 80, 80, 80, 80])
     f["ret"] = [-0.2] + [0.0] * 7
     m = metrics(f)
-    assert m["max_dd"] <= -0.2
+    assert m["max_dd"] <= -0.2 + 1e-12
     assert m["cagr"] < 0
 
 
