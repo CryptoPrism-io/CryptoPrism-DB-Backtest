@@ -36,3 +36,38 @@ def load_inputs(panel_path: Path):
     close.to_parquet(files["close"])
     mcap.to_parquet(files["mcap"])
     return grades, close, mcap
+
+
+SPIKE, DIP, SPIKE_BACK, DIP_BACK, REVERT_DAYS = 10.0, 0.1, 2.0, 0.5, 7
+
+
+def clean_prices(close: pd.DataFrame, max_passes: int = 50):
+    """Set reverting one-day spikes and dips to NaN (gaps the simulator carries through).
+
+    Spike: close_t > 10 x the previous close and, within the next 7 days, a close below 2 x that
+    previous close. Dip: close_t < previous / 10 and, within 7 days, a close above half of it.
+    A 10x move that holds is kept. Passes repeat so that a spike lasting several days is removed
+    day by day, each day compared with the last good close. Returns (clean, counts per slug).
+    """
+    ratio = close / close.ffill().shift(1)
+    cand = ((ratio > SPIKE) | (ratio < DIP)).any()
+    sub = close.loc[:, cand[cand].index].copy()
+    spikes = pd.Series(0, index=sub.columns)
+    dips = pd.Series(0, index=sub.columns)
+    for _ in range(max_passes):
+        prev = sub.ffill().shift(1)
+        rev = sub.iloc[::-1]
+        fut_min = rev.rolling(REVERT_DAYS, min_periods=1).min().iloc[::-1].shift(-1)
+        fut_max = rev.rolling(REVERT_DAYS, min_periods=1).max().iloc[::-1].shift(-1)
+        spike = (sub > SPIKE * prev) & (fut_min < SPIKE_BACK * prev)
+        dip = (sub < DIP * prev) & (fut_max > DIP_BACK * prev)
+        if not (spike.any().any() or dip.any().any()):
+            break
+        spikes += spike.sum()
+        dips += dip.sum()
+        sub = sub.mask(spike | dip)
+    out = close.copy()
+    out[sub.columns] = sub
+    counts = pd.DataFrame({"spikes": spikes, "dips": dips})
+    counts = counts[(counts["spikes"] + counts["dips"]) > 0].sort_index()
+    return out, counts
