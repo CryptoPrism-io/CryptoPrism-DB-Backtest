@@ -370,15 +370,21 @@ def lead(r: dict) -> tuple[str, str, list[str]]:
     det = b["test1"]["detail"]
     n = len(det)
     t1n, t3n = b["test1"]["n_years"], b["test3"]["n_years"]
-    sharpe_below = p1["sharpe"] < c2["sharpe"]
-    sharpe_beat = r["rank"]["rank"]["all"]["sharpe"]
+    rk = r["rank"]["rank"]["all"]
+    sharpe_beat, dd_beat, vol_beat = rk["sharpe"], rk["max_dd"], rk["vol"]
     btc_safer = b1["max_dd"] > p1["max_dd"] and b1["vol"] < p1["vol"]
     just = t1n == 6 and t3n == 6
+    safer_than_random = dd_beat >= 0.95 and vol_beat >= 0.95
+    # Sharpe vs the random median, by P1's percentile among the 200 runs: 40-60% reads as "about the same".
+    sharpe_word = ("about the same as" if 0.4 <= sharpe_beat <= 0.6
+                   else "better than" if sharpe_beat > 0.6 else "worse than")
     q = "Does the Prism Score make sense?"
-    if b["verdict"] == "yes" and just and sharpe_below and btc_safer:
+    if b["verdict"] == "yes" and just and btc_safer:
         plain, quiet = f"{q} Yes, as a safety grade,", "but only just."
-    elif b["verdict"] == "yes" and just and btc_safer:
-        plain, quiet = f"{q} Yes, as a safety grade,", "but only just, and its return is no better than random."
+        if safer_than_random:
+            quiet += f" It cuts drawdowns and swings, but its risk-adjusted return (Sharpe) is {sharpe_word} random picks."
+        else:
+            quiet += f" Its risk-adjusted return (Sharpe) is {sharpe_word} random picks."
     elif b["verdict"] == "yes":
         plain, quiet = f"{q} Yes,", f"it passes {b['passes']} of 3 tests."
     else:
@@ -389,8 +395,8 @@ def lead(r: dict) -> tuple[str, str, list[str]]:
         f"P1 was safer than B3 and the random 25 in {t1n} of {n} years, and 6 is the minimum to pass. "
         f"{m[0]['margin'].split('. ', 1)[1] if '. ' in m[0]['margin'] else ''}".strip(),
         f"Its Sharpe is {p1['sharpe']:.2f} against {c2['sharpe']:.2f} for the random median: "
-        f"P1 beats {sharpe_beat * 100:.1f}% of the 200 random runs (n = 200)"
-        + (", so it earns no more than chance." if sharpe_beat < 0.6 else "."),
+        f"P1 beats {sharpe_beat * 100:.1f}% of the 200 random runs (n = 200). "
+        f"Over the whole period its max drawdown beats {dd_beat * 100:.1f}% of them and its vol beats {vol_beat * 100:.1f}%.",
         f"Bitcoin alone (B1) was safer: max drawdown {pct(b1['max_dd'])} vs {pct(p1['max_dd'])}, "
         f"vol {pct(b1['vol'])} vs {pct(p1['vol'])}, Sharpe {b1['sharpe']:.2f} vs {p1['sharpe']:.2f}."
         if btc_safer else
@@ -500,9 +506,13 @@ def run_panel(rid: str, tab: str, desc: str, r: dict, first: bool) -> str:
         ng = info["no_grade_weeks"]
         days = " and ".join(nice_date(w["date"]) for w in ng)
         held = sorted({k for w in ng for k, v in w["held"].items() if not v["rebalanced"]}, key=lambda k: list(SERIES).index(k))
+        hd = sorted({v["held_days"] for w in ng for v in w["held"].values() if not v["rebalanced"]})
+        hold = " and ".join(map(str, hd))
         txt = (f"{len(ng)} of {info['rebalance_days']} rebalance days had no grades at all: {days}. "
-               f"On those days {', '.join(held[:-1])} and {held[-1]} skipped the rebalance and kept the previous week's weights for 14 days. "
-               "B1, B2 and P4 do not depend on weekly grades.") if ng else "Every rebalance day had grades."
+               f"On those days {', '.join(held[:-1])} and {held[-1]} skipped the rebalance and kept the previous week's weights for {hold} days. "
+               "B1, B2 and P4 do not depend on weekly grades."
+               + (" Run 1's own files do not record this; the dates come from run 1b, which uses the same panel and grades."
+                  if r.get("ng_borrowed") else "")) if ng else "Every rebalance day had grades."
         parts.append(section("Weeks with no grades", f'<p class="note">{esc(txt)}</p>'))
     hidden = "" if first else " hidden"
     return f'<section id="{rid}" class="panel" role="tabpanel" aria-labelledby="t-{rid}"{hidden}>{"".join(parts)}</section>'
@@ -557,7 +567,7 @@ def comparison_panel(root: Path, runs: dict) -> str:
     j1, j2 = runs["run1"]["jumps"]["C1"]["n"], runs["run2"]["jumps"]["C1"]["n"]
     spike = (f'<p class="note" style="margin-bottom:14px">A close more than 10 times the last good close that falls back '
              f"below 2 times within 7 days is a spike; a close below a tenth that returns above half within 7 days is a dip. "
-             f"Both become gaps in the simulation only; the Prism grades are unchanged. Run 2 found "
+             f"Both are replaced by the last good close in the simulation only (a 0% day; the coin stays buyable, so the filter never changes a pick or a weight); the Prism grades are unchanged. Run 2 found "
              f"<b>{bad['n_spikes']} spikes and {bad['n_dips']} dips on {bad['n_coins']} coins</b> (the same in run 1b). "
              f"C1 held {j1} coin-days with a gain above +900% in run 1 and {j2} in run 2.</p>"
              + table(["Coin", "Spikes", "Dips"], [[esc(c), str(v["spikes"]), str(v["dips"])] for c, v in top_coins], (1, 2)))
@@ -576,6 +586,9 @@ def render(root: Path = OUT_ROOT) -> str:
     tabs = [(rid, label) for rid, label, _, _ in RUNS] + [("comparison", "Comparison")]
     nav = "".join(f'<button id="t-{rid}" role="tab" aria-selected="{"true" if i == 0 else "false"}" '
                   f'aria-controls="{rid}">{tab_label(label)}</button>' for i, (rid, label) in enumerate(tabs))
+    if "no_grade_weeks" not in runs["run1"]["info"]:
+        runs["run1"]["info"] = {**runs["run1"]["info"], "no_grade_weeks": runs["run1b"]["info"]["no_grade_weeks"]}
+        runs["run1"]["ng_borrowed"] = True
     panels = "".join(run_panel(rid, label, desc, runs[rid], i == 0) for i, (rid, label, _, desc) in enumerate(RUNS))
     panels += comparison_panel(root, runs)
     script = (SCRIPT.replace("__DATA__", json.dumps(data, separators=(",", ":")))

@@ -96,6 +96,8 @@ A close is a spike when it is more than 10× the previous good close and a close
 
 The verdict is "yes", but the margins are thin:
 - Test 1 passes with exactly 6 of 9 years. In run 2, 2024 passes on max drawdown by 1.6 points (P1 -37.2% vs B3 -38.8%; 3.6 points in run 1b). One year flipping would make the verdict "partly".
+  - 2018 is almost as thin: P1 -91.2% vs B3 -93.2%, a pass by only 1.9 points (run 1b's closest pass).
+  - The 6 passing years include the partial 2026 (to 1 Dec, 335 days), so the "yes" leans on an 11-month year. The spec allows this.
 - Test 3 passes with exactly 6 of 9 years. In run 2's 2022, C1 is worse than P1 by only 1.5 points (-67.7% vs -66.2%; 1.8 points in run 1b), and the whole-period gap is 3.1 points (-94.4% vs -91.3%) in both clean runs.
 - Test 2: P1 beats B3 on Sharpe (0.34 vs 0.29), but B3 is a weak benchmark (CAGR -8.7%). P1 trails B1, B2 and B4 on Sharpe.
 
