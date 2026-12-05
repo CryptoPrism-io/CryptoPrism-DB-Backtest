@@ -1,0 +1,47 @@
+{
+  "fit_years": [
+    2014,
+    2015,
+    2016,
+    2017
+  ],
+  "simplest_candidate": {
+    "trend": "trend_c",
+    "quality": "quality",
+    "rar": "rar_a"
+  },
+  "score": {
+    "0.5": {
+      "trend": -0.0006649578269692083,
+      "quality": 0.18390620240095584,
+      "rar": 0.020520433094511785
+    },
+    "0.67": {
+      "trend": -0.037023997504888884,
+      "quality": 0.15962891288070108,
+      "rar": -0.019297950273109
+    },
+    "0.8": {
+      "trend": -0.05398864153002197,
+      "quality": 0.1353352138008677,
+      "rar": -0.03647013017290595
+    }
+  },
+  "summed_score": {
+    "0.5": 0.20376167766849843,
+    "0.67": 0.1033069651027032,
+    "0.8": 0.04487644209793977
+  },
+  "pick_per_read": {
+    "trend": 0.5,
+    "quality": 0.5,
+    "rar": 0.5
+  },
+  "long_share": 0.5,
+  "rule": "all three reads pick it",
+  "strong": {
+    "return_cut": 1.7311687862603005,
+    "slope_cut": 0.020540404155486032,
+    "rule": "80th percentile of |blended return| and |blended slope| where they agree in sign, graded rows 2014-2017"
+  }
+}
