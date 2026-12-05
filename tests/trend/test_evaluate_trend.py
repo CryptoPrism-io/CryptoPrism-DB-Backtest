@@ -64,7 +64,17 @@ def test_decile_spread_is_top_minus_bottom_label():
     row = _row(year_table(r, lab, [2024]), "trend", "trend_a", 28)
     rel = np.linspace(-0.2, 0.2, N)
     # 12 coins: p10 = 2.1 and p90 = 10.9, so each decile holds two coins.
-    assert row["decile_spread"] == pytest.approx(rel[-2:].mean() - rel[:2].mean())
+    assert row["decile_spread"] == pytest.approx(np.median(rel[-2:]) - np.median(rel[:2]))
+
+
+def test_decile_spread_uses_medians_so_one_bad_price_cannot_dominate():
+    x = np.array([1, 1, 1, 4, 5, 6, 7, 8, 9, 12, 12, 12], dtype=float)
+    rel = np.linspace(-0.2, 0.2, N)
+    rel[-1] = 1000.0
+    r, lab = _frames(trend_a=x, fwd_rel_28=rel)
+    row = _row(year_table(r, lab, [2024]), "trend", "trend_a", 28)
+    # Ties put three coins in each decile; the medians ignore the 1000.0 outlier.
+    assert row["decile_spread"] == pytest.approx(rel[10] - rel[1])
 
 
 def test_median_rank_change_is_pooled_and_uses_prism_helper():

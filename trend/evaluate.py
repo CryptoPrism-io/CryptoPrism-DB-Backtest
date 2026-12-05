@@ -2,8 +2,8 @@
 
 Every column of one read (its candidates, its two baselines and base_return) is scored only on
 the coin-days where all of them and that horizon's label(s) are known, so the comparison is fair.
-Spearman and decile spread are computed per day (days with fewer than MIN_COINS coins are
-skipped) and averaged per year. Median rank change is pooled over all requested years on the
+Spearman and decile spread (median top minus median bottom) are computed per day (days with
+fewer than MIN_COINS coins are skipped) and averaged per year. Median rank change is pooled over all requested years on the
 read's 14-day common coin-days, so one value per (read, column) repeats on every row.
 """
 import numpy as np
@@ -59,13 +59,14 @@ def _daily_spearman(date: pd.Series, x: pd.Series, y: pd.Series) -> pd.Series:
 
 
 def _daily_decile_spread(date: pd.Series, x: pd.Series, label: pd.Series) -> pd.Series:
-    """Mean label of the day's top decile by x (x >= p90) minus its bottom decile (x <= p10)."""
+    """Median label of the day's top decile by x (x >= p90) minus that of its bottom decile
+    (x <= p10). Medians, so one bad price cannot dominate a decile."""
     keep = _big_days(date)
     date, x, label = date[keep], x[keep], label[keep]
     lo = date.map(x.groupby(date).quantile(DECILE))
     hi = date.map(x.groupby(date).quantile(1 - DECILE))
-    top = label[x >= hi].groupby(date[x >= hi]).mean()
-    bottom = label[x <= lo].groupby(date[x <= lo]).mean()
+    top = label[x >= hi].groupby(date[x >= hi]).median()
+    bottom = label[x <= lo].groupby(date[x <= lo]).median()
     return top - bottom
 
 

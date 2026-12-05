@@ -209,8 +209,12 @@ def main(argv: list[str]) -> None:
     choices = choose_long_share(features, graded, dmv, labels)
     ls = choices["long_share"]
     strong = choose_strong(features[graded.to_numpy()], ls, FIT_YEARS)
-    choices["strong"] = {"return_cut": strong[0], "slope_cut": strong[1],
-                         "rule": "80th percentile of |blended return| and |blended slope| where they agree in sign, graded rows 2014-2017"}
+    choices["strong"] = {
+        "up_return_cut": strong[0], "up_slope_cut": strong[1],
+        "down_return_cut": strong[2], "down_slope_cut": strong[3],
+        "rule": "80th percentile of blended return and slope among rows where both are > 0 (up), "
+                "and of |return| and |slope| where both are < 0 (down); graded rows 2014-2017",
+    }
     log(f"long_share {ls} ({choices['rule']}); strong {strong}")
     _json(OUT / "choices.json", choices)
 

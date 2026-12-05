@@ -40,8 +40,10 @@
   "long_share": 0.5,
   "rule": "all three reads pick it",
   "strong": {
-    "return_cut": 1.7311687862603005,
-    "slope_cut": 0.020540404155486032,
-    "rule": "80th percentile of |blended return| and |blended slope| where they agree in sign, graded rows 2014-2017"
+    "up_return_cut": 2.975631147232342,
+    "up_slope_cut": 0.025420281094381984,
+    "down_return_cut": 0.34818344059147344,
+    "down_slope_cut": 0.012523294064670872,
+    "rule": "80th percentile of blended return and slope among rows where both are > 0 (up), and of |return| and |slope| where both are < 0 (down); graded rows 2014-2017"
   }
 }

@@ -9,13 +9,32 @@
 
 The second finding matters as much as the first. **Over the next 2 to 4 weeks, coins that went up the most tend to do slightly worse than the median coin.** Every return-based read has a negative mean Spearman with forward relative return (about -0.03 to -0.04). Plain return is the most negative of all. So "Trend" and "Risk-adjusted return" are descriptions of what happened, not forecasts. That fits the spec's non-goal ("predicting returns"), but the app and API docs must not suggest that a high Trend rank means the coin will keep outperforming.
 
-Today's DMV pillars "beat" plain return in most years only because they sit closer to zero (they carry less of this reversal), not because they predict anything. Today's Durability is worse than useless for steadiness: its Spearman with forward steadiness is negative in all 9 years.
+Today's DMV pillars "beat" plain return in most years only because they sit closer to zero (they carry less of this reversal), not because they predict anything. See "Why everything fell back". Today's Durability is worse than useless for steadiness: its Spearman with forward steadiness is negative in all 9 years.
 
 Data: OHLCV 2013-04-28 to 2026-12-01. Graded set: Prism's graded set (`panel_0.5.parquet`) plus at least 90 days since the coin's first OHLCV row. long_share and the "strong" cuts were chosen on 2014-2017 only. Test years 2018-2026 (9 years). **2026 is partial** (to 1 Dec, and 28-day labels stop at 3 Nov). All numbers come from `trend/run.py` (`.venv-prism/bin/python -m trend.run`):
 - `reports/trend/year_table.csv`: every (read, column, horizon, year);
 - `reports/trend/verdict.json`: the win rule's output;
 - `reports/trend/choices.json`: long_share and strong;
 - `reports/trend/checks.json`: coverage, today's DMV vs plain return, direction words.
+
+## Why everything fell back
+
+Over the next 2 to 4 weeks, crypto shows a **short-term reversal** among graded coins. The coins that rose most over the past 2 weeks to 3 months tend to do slightly worse than the median coin next, and the coins that fell most tend to do slightly better.
+- Every return-based read has a negative mean Spearman with forward relative return, at both horizons:
+  - plain return -0.040 (14 days) / -0.043 (28 days);
+  - the Trend candidates -0.026 to -0.040 / -0.031 to -0.043;
+  - the Risk-adjusted return candidates -0.029 to -0.034 / -0.034 to -0.040.
+- Plain return is negative in 8 of 9 years at 14 days and 9 of 9 at 28 days.
+- The median-based decile spread says the same thing: plain return's top decile trails its bottom decile by a median 2.9 percentage points over 14 days and 4.5 over 28 days.
+
+The win rule compares **signed** Spearman: a read "beats" another when its Spearman is higher. With every read below zero, the read closest to zero wins. Closest to zero means the read carries the least of the reversal, not that it is the best trend read.
+- Today's Momentum is at -0.014 / -0.021 and today's Valuation at -0.021 / -0.032. Both sit closer to zero than any new candidate. So they "beat" every new candidate in most years, and they "beat" plain return in 6 or 7 of 9 years.
+- The new candidates beat plain return in 5 to 8 years each, because they too dilute pure return. rar_c beats it 7 / 7 and is steadier. Against today's DMV, no candidate wins more than 4 of 9 years.
+- Old DMV wins by being noisier and less tied to return: today's Momentum has the jumpiest ranks of any read (rank change 8.48 against 4.39 for plain return). It does not win by carrying more information.
+
+**This is a finding about the bar as well as about the candidates.** The spec asked each read to "line up with the next 2-4 weeks' relative performance" better than plain return. Past return lines up *against* future relative performance at this horizon. So for Trend and Risk-adjusted return, the bar rewards a read for looking less like a trend. Any honest trend read will fail it, and a read made of noise would pass. The rule fell back to plain return, as the spec says it should. The owner should decide whether these two reads should be judged as descriptions (does the rank match the move that happened, is it steady day to day) rather than as forecasts.
+
+Trend quality is different. Its labels (forward dip and volatility) do follow the past, and every quality read is positive. It fell back for a plain reason: inverse past volatility predicts future steadiness better (0.48 against 0.26-0.28), every year.
 
 ## How each read was judged
 
@@ -93,33 +112,34 @@ The words come from each coin's own blended 14-day and 90-day return and moving-
 
 | Year | Strong uptrend | Uptrend | Sideways | Downtrend | Strong downtrend | n coin-days |
 |---|---|---|---|---|---|---|
-| 2014 | .019 | .185 | .179 | .617 | 0 | 3,287 |
-| 2015 | .014 | .305 | .195 | .487 | 0 | 3,970 |
-| 2016 | .032 | .389 | .225 | .353 | 0 | 6,895 |
-| 2017 | .150 | .500 | .176 | .174 | 0 | 19,052 |
-| 2018 | .018 | .162 | .192 | .627 | 0 | 54,135 |
-| 2019 | .008 | .298 | .176 | .518 | 0 | 79,943 |
-| 2020 | .021 | .404 | .218 | .357 | 0 | 118,871 |
-| 2021 | .068 | .420 | .203 | .310 | 0 | 217,113 |
-| 2022 | .004 | .140 | .165 | .691 | 0 | 326,118 |
-| 2023 | .013 | .352 | .183 | .453 | 0 | 366,428 |
-| 2024 | .012 | .337 | .205 | .445 | 0 | 372,382 |
-| 2025 | .004 | .208 | .165 | .622 | 0 | 325,091 |
-| 2026 (partial) | .006 | .214 | .185 | .595 | 0 | 245,264 |
+| 2014 | .008 | .196 | .179 | .452 | .165 | 3,287 |
+| 2015 | .009 | .310 | .195 | .444 | .043 | 3,970 |
+| 2016 | .017 | .404 | .225 | .321 | .033 | 6,895 |
+| 2017 | .091 | .559 | .176 | .152 | .023 | 19,052 |
+| 2018 | .010 | .171 | .192 | .434 | .193 | 54,135 |
+| 2019 | .002 | .303 | .176 | .450 | .069 | 79,943 |
+| 2020 | .009 | .416 | .218 | .321 | .036 | 118,871 |
+| 2021 | .036 | .452 | .203 | .246 | .064 | 217,113 |
+| 2022 | .002 | .142 | .165 | .548 | .143 | 326,118 |
+| 2023 | .005 | .359 | .183 | .427 | .026 | 366,428 |
+| 2024 | .005 | .344 | .205 | .398 | .047 | 372,382 |
+| 2025 | .002 | .210 | .165 | .529 | .093 | 325,091 |
+| 2026 (partial) | .003 | .217 | .185 | .543 | .053 | 245,264 |
 
-- The shares follow the market: 2022 (bear) is 69% Downtrend, 2021 (bull) is 49% up.
-- **"Strong downtrend" never fires.** The return cut is 1.73 (a 173% blended return). A fall can never be more than 100%, so no coin can reach it. See "long_share and strong" below. This needs a fix before the words ship.
+- The shares follow the market: 2022 (bear) is 69% down (Downtrend plus Strong downtrend), 2021 (bull) is 49% up.
+- Over 2018-2026, 7.2% of coin-days read Strong downtrend and 0.7% read Strong uptrend. Strong downtrend peaks in the bear years 2018 (19.3%) and 2022 (14.3%).
+- Strong uptrend is rare after 2017 (0.2% to 3.6% a year), because its cut was set in the 2017 bull run (see "long_share and strong").
 
 **Worst market days.** The 20 days in 2018-2026 with the lowest median 1-day return among graded coins. On these days, the share of graded coins reading Downtrend or Strong downtrend:
 - mean 50.6%; a majority read down on 11 of 20 days. Across all test days the share is 51.8%, so the worst days are not more "down" on average.
 - It works when the fall comes during a weak market: 2022-05-11 (97.0% down, n=879), 2022-05-09 (94.1%, n=878), 2018-11-19 (91.3%, n=184), 2020-03-12 (87.6%, n=282), 2022-11-09 (85.2%, n=964), 2025-10-10 (75.0%, n=751).
 - It fails on the first crash days after a bull run, because the 90-day half of the blend is still up: 2018-01-16 (5.1% down, n=99), 2018-01-30 (1.9%, n=107), 2018-02-01 (7.2%, n=111), 2018-04-25 (6.1%, n=132), 2021-02-23 (6.4%, n=488), 2021-09-07 (20.7%, n=653).
 
-So the owner's rule ("in a market-wide fall, most coins read Downtrend") holds in a sustained fall, not on day one of a fall after a rally. That is the lag of a 2-week / 3-month blend. A shorter long window or a higher short share would react faster; that was not tested.
+**The words lag at the start of a fall.** The owner's rule ("in a market-wide fall, most coins read Downtrend") holds in a sustained fall, not on day one of a fall after a rally. The 2-week half of the blend turns down at once, but the 3-month half is still up, so the blend stays up or Sideways for days or weeks. The split strong cuts do not change this: the worst-day numbers above are the same, because they count Downtrend and Strong downtrend together. A shorter long window or a higher short share would react faster; that was not tested.
 
 ## long_share and strong
 
-**long_share = 0.5.** Chosen on 2014-2017 only. Score = each read's simplest candidate's mean Spearman, averaged over 14 and 28 days:
+**long_share = 0.5, at the edge of the grid.** Chosen on 2014-2017 only. Score = each read's simplest candidate's mean Spearman, averaged over 14 and 28 days:
 
 | long_share | Trend (trend_c) | Trend quality (quality) | Risk-adjusted return (rar_a) | Sum |
 |---|---|---|---|---|
@@ -127,9 +147,20 @@ So the owner's rule ("in a market-wide fall, most coins read Downtrend") holds i
 | 0.67 | -0.0370 | 0.1596 | -0.0193 | 0.1033 |
 | 0.8 | -0.0540 | 0.1353 | -0.0365 | 0.0449 |
 
-All three reads pick 0.5. Every read gets better as the short window gets more weight, and 0.5 is the edge of the tested grid. Values below 0.5 were not tested. The fit years are thin (15 to 97 graded coins a year).
+- All three reads pick 0.5.
+- Every read gets better as the short window gets more weight. 0.5 is the lowest value tested, so the best value may lie below it. Values below 0.5 were not tested.
+- The fit years are thin (15 to 97 graded coins a year).
 
-**strong = (return 1.731, slope 0.0205).** The 80th percentile of the absolute blended return and absolute blended slope (per day, in log price) on graded coin-days in 2014-2017 where the two agree in sign (`choose_strong`). These are dominated by the 2017 bull run (19,074 of the 33,268 fit coin-days). The return cut cannot be reached by a falling coin, so Strong downtrend is empty in every year, and Strong uptrend is rare after 2017 (0.4% to 6.8% of coin-days). A fix: cut on log return, or pick separate cuts for up and down. This is a design change to `trend/direction.py`, not made here.
+**Strong cuts, split by direction** (`choose_strong`, graded coin-days in 2014-2017, raw returns):
+
+| Direction | Return cut | Slope cut (per day, log price) | Rows used |
+|---|---|---|---|
+| Up | 2.976 (a 298% blended rise) | 0.0254 | 80th percentile where blended return and slope are both > 0 |
+| Down | 0.348 (a 35% blended fall) | 0.0125 | 80th percentile of the absolute values where both are < 0 |
+
+- A coin reads Strong uptrend when its blended return and slope both reach the up cuts, and Strong downtrend when both reach the down cuts.
+- Why split: a raw return can rise without limit but can fall at most 100%. The first run pooled both signs into one cut (1.731), which no falling coin could reach, so Strong downtrend was empty in every year.
+- The up cut is set by the 2017 bull run: 19,074 of the 33,268 fit coin-days are from 2017. So Strong uptrend fires on only 0.7% of coin-days in 2018-2026, against 7.2% for Strong downtrend. A cut chosen on calmer years, or on log return, would fire more. That was not tested.
 
 ## Coverage
 
@@ -171,7 +202,7 @@ In 2026, today's DMV pillars cover only two thirds of graded rows, so the 2026 c
 
 ## Data-quality findings
 
-- **The decile spread is not usable for the return reads.** It is a mean of forward relative return, and a few bad prices dominate it. squid-grow on 2024-09-03 has a 14-day forward relative return of 3,042,493 (a 300-million-percent jump, almost surely a data error or a redenomination). The mean of fwd_rel_14 over graded 2018+ rows is 14.7 while its median is 0 and its 99th percentile is 1.14. So the Trend and Risk-adjusted return decile spreads in `year_table.csv` (for example 63.3 for plain return at 14 days) are noise. The Spearman, which the win rule uses, is rank-based and not affected. The Trend quality spreads (forward dip, bounded) are fine. A median or trimmed spread would fix this.
+- **The decile spread uses medians.** A few bad prices made the mean useless: squid-grow on 2024-09-03 has a 14-day forward relative return of 3,042,493, almost surely a data error or a redenomination. Over graded 2018+ rows, the mean fwd_rel_14 is 14.7, while the median is 0 and the 99th percentile is 1.14. The spread is now the median label of the top decile minus the median of the bottom decile. For example, plain return's spread is -0.029 at 14 days and -0.045 at 28 days, and Trend quality's spread is +0.068 / +0.092. Spearman, rank change and the verdict are byte-for-byte the same as with the mean.
 - The 2026 PIT DMV table is thinner (see coverage), so the 2026 baseline comparison uses fewer coins.
 
 ## What was not tested
@@ -180,8 +211,8 @@ In 2026, today's DMV pillars cover only two thirds of graded rows, so the 2026 c
 - **Intraday reads.** Daily OHLCV only.
 - **Fundamentals.** No real valuation data exists for most coins (on-chain covers about 5).
 - long_share below 0.5 or other window lengths (the 14-day and 90-day windows were fixed). The fit scores rise toward 0.5, so a lower share might fit better.
-- A "Strong" cut that a falling coin can reach (see above).
+- Strong cuts chosen on other years or on log return; long windows shorter than 90 days, which would make the words react faster at the start of a fall.
 - A Trend read that leans into the reversal (for example ranking low past return high). That would be a forecast, which the spec rules out.
 - Transaction costs or any trading return.
 - Confidence intervals or significance tests. Per-day Spearmans are autocorrelated, so the 9-year win counts are the main evidence. The Spearmans themselves are small (|0.04| or less for the return reads).
-- Robust decile spreads (median or trimmed), or cleaning extreme prices such as squid-grow.
+- Cleaning extreme prices such as squid-grow from the labels (the median spread and Spearman are robust to them, so no result here depends on them).
