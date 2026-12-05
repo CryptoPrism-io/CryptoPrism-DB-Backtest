@@ -1,0 +1,267 @@
+{
+  "n_coins": 65,
+  "n_spikes": 88,
+  "n_dips": 122,
+  "per_coin": {
+    "ait-protocol": {
+      "spikes": 8,
+      "dips": 5
+    },
+    "arc": {
+      "spikes": 0,
+      "dips": 3
+    },
+    "arianee-protocol": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "aura-finance": {
+      "spikes": 2,
+      "dips": 1
+    },
+    "avinoc": {
+      "spikes": 2,
+      "dips": 0
+    },
+    "babyswap": {
+      "spikes": 2,
+      "dips": 1
+    },
+    "beefy-finance": {
+      "spikes": 0,
+      "dips": 4
+    },
+    "bitcoin-atom": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "bitcoin2": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "blockv": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "bscbet-online": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "circuits-of-value": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "clash-of-lilliput": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "crypto-ai-robo": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "dforce": {
+      "spikes": 4,
+      "dips": 5
+    },
+    "dgld": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "diamond": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "dione-protocol": {
+      "spikes": 0,
+      "dips": 6
+    },
+    "dogechain": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "ducky": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "floki-inu": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "free-coin": {
+      "spikes": 5,
+      "dips": 0
+    },
+    "grow": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "hamster": {
+      "spikes": 1,
+      "dips": 1
+    },
+    "hotkeyswap": {
+      "spikes": 11,
+      "dips": 15
+    },
+    "insure": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "islamicoin": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "klayswap-protocol": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "komodo": {
+      "spikes": 1,
+      "dips": 2
+    },
+    "kujira": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "max-exchange-token": {
+      "spikes": 4,
+      "dips": 1
+    },
+    "metya": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "mileverse": {
+      "spikes": 2,
+      "dips": 5
+    },
+    "mobilecoin": {
+      "spikes": 0,
+      "dips": 4
+    },
+    "nestree": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "neutrino-system-base-token": {
+      "spikes": 2,
+      "dips": 3
+    },
+    "neutrino-usd": {
+      "spikes": 6,
+      "dips": 9
+    },
+    "oho": {
+      "spikes": 5,
+      "dips": 0
+    },
+    "oobit": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "otocash": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "parsiq": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "pluton": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "privapp-network": {
+      "spikes": 1,
+      "dips": 1
+    },
+    "rai-finance-sofi": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "reserve": {
+      "spikes": 2,
+      "dips": 4
+    },
+    "revain": {
+      "spikes": 0,
+      "dips": 4
+    },
+    "safe-deal": {
+      "spikes": 4,
+      "dips": 0
+    },
+    "saffron-finance": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "stronghold-token": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "swarm-markets": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "tenset": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "tenup": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "tethereum": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "the-game-company": {
+      "spikes": 1,
+      "dips": 1
+    },
+    "tonstation": {
+      "spikes": 3,
+      "dips": 0
+    },
+    "triumphx": {
+      "spikes": 6,
+      "dips": 5
+    },
+    "truezeuscoin": {
+      "spikes": 1,
+      "dips": 0
+    },
+    "union": {
+      "spikes": 1,
+      "dips": 3
+    },
+    "valor-token": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "verse-token": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "vitalik-smart-gas": {
+      "spikes": 0,
+      "dips": 2
+    },
+    "vulcan-forged-lava": {
+      "spikes": 5,
+      "dips": 4
+    },
+    "whitecoin": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "zeon": {
+      "spikes": 0,
+      "dips": 1
+    },
+    "zuki-moba": {
+      "spikes": 0,
+      "dips": 1
+    }
+  }
+}

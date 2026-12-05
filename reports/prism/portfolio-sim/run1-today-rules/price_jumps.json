@@ -1,0 +1,66 @@
+{
+  "P1": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  },
+  "P3": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  },
+  "C1": {
+    "n": 19,
+    "coins": [
+      "arc",
+      "babyswap",
+      "beefy-finance",
+      "bscbet-online",
+      "crpt",
+      "dione-protocol",
+      "ducky",
+      "gifto",
+      "grow",
+      "insure",
+      "kujira",
+      "mileverse",
+      "mobilecoin",
+      "oobit",
+      "poolz-finance",
+      "stronghold-token",
+      "valor-token"
+    ],
+    "largest": [
+      {
+        "date": "2023-10-03",
+        "slug": "mileverse",
+        "ret": 16286.279535098605
+      },
+      {
+        "date": "2023-10-06",
+        "slug": "mileverse",
+        "ret": 11841.387927256344
+      },
+      {
+        "date": "2023-10-13",
+        "slug": "mileverse",
+        "ret": 9531.169338530017
+      },
+      {
+        "date": "2026-06-23",
+        "slug": "bscbet-online",
+        "ret": 1452.3984933849856
+      },
+      {
+        "date": "2026-06-23",
+        "slug": "ducky",
+        "ret": 1136.0989656870179
+      }
+    ]
+  },
+  "B3": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  }
+}

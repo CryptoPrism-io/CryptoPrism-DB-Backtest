@@ -148,3 +148,30 @@ def test_gold_named_slug_needs_low_volatility():
     assert _du(_series("some-gold-miner", "SGM", _wavy(80, 8))).iloc[-1].asset_class == "crypto"
     calm = _series("gold-backed-x", "GBX", 2300 * np.exp(np.cumsum(np.random.default_rng(9).normal(0, 0.003, 80))))
     assert _du(calm).iloc[-1].asset_class == "commodity"
+
+
+# ---- leak fix (5 Dec 2026, portfolio run 1) ----
+def test_pre_ipo_and_stock_tokens_are_tokenized():
+    from prism.universe import name_class
+    assert is_excluded("openai-pre-ipo-stock-republic", "OPENAI")
+    assert name_class("openai-pre-ipo-stock-republic", "preOPAI") == "tokenized_asset"
+    assert name_class("spacex-pre-ipo-stock-republic", "preSPCX") == "tokenized_asset"
+    assert name_class("some-company-stock", "SCS") == "tokenized_asset"
+    assert name_class("acme-pre-ipo", "ACME") == "tokenized_asset"
+    # real coins that match by name only stay in
+    for slug, sym in [("giggle-fund", "GIGGLE"), ("4stock", "4Stock"), ("gstock", "GSTOCK"), ("neuralai", "NEURAL")]:
+        assert not is_excluded(slug, sym), slug
+    assert not is_excluded("bitcoin", "BTC")
+
+
+def test_comtech_gold_is_a_commodity():
+    from prism.universe import name_class
+    for slug, sym in [("comtech-gold", "CGO"), ("vnx-gold", "VNXAU"), ("gold-kau", "KAU"), ("goldgr", "GOLDGR")]:
+        assert name_class(slug, sym) == "commodity", slug
+    # caught on every day, even when its price is too noisy for the gold behaviour check
+    noisy = _series("comtech-gold", "CGO", _wavy(120, 10, vol=0.02, base=115.0))
+    u = _du(noisy)
+    assert (u.asset_class == "commodity").all() and u.excluded.all()
+    # gold-named crypto stays crypto
+    assert not is_excluded("bitcoin-gold", "BTG")
+    assert not is_excluded("adventure-gold", "AGLD")

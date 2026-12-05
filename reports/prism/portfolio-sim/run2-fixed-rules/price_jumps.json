@@ -1,0 +1,42 @@
+{
+  "P1": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  },
+  "P3": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  },
+  "C1": {
+    "n": 3,
+    "coins": [
+      "crpt",
+      "gifto",
+      "poolz-finance"
+    ],
+    "largest": [
+      {
+        "date": "2023-04-01",
+        "slug": "poolz-finance",
+        "ret": 94.71050043174053
+      },
+      {
+        "date": "2025-04-27",
+        "slug": "gifto",
+        "ret": 22.29521797772347
+      },
+      {
+        "date": "2024-09-13",
+        "slug": "crpt",
+        "ret": 12.252069666106495
+      }
+    ]
+  },
+  "B3": {
+    "n": 0,
+    "coins": [],
+    "largest": []
+  }
+}

@@ -81,6 +81,10 @@ CONTRACT_STABLE_IDS = {
     "xsgd", "frankencoin", "kgst",
 }
 CONTRACT_COMMODITY_IDS = {"tether-gold", "pax-gold", "xu3o8"}  # xu3o8: tokenised uranium, added 2026-12-04
+# Gold tokens priced at one gram of gold (~$108-136, same as matrixdock-gold / 31.1), added 2026-12-05.
+# By id, not by a looser gold behaviour check: Comtech Gold's 90-day daily std reaches 0.023, above
+# Bitcoin Gold's calmest 90 days (0.0226), so no single threshold separates them on every day.
+CONTRACT_COMMODITY_IDS |= {"comtech-gold", "vnx-gold", "gold-kau", "goldgr"}
 
 _STABLE_SYMBOLS = {"DAI", "FRAX", "BUSD", "GUSD", "LUSD", "MIM"}
 FIAT_CODES = ("USD", "EUR", "GBP", "CHF", "SGD", "JPY", "AUD", "CAD", "KGS")
@@ -91,8 +95,11 @@ ALLOW_CRYPTO_IDS = {
     "neuralai",  # NEURAL
     "neur-sh",   # NEUR
     "neurahub",  # NEURA
+    # Meme tokens priced ~$0.01 with 250-390% yearly vol and $7-16M daily volume; matched "stock" by name only.
+    "4stock",  # 4Stock
+    "gstock",  # GSTOCK
 }
-_TOKENIZED_RE = re.compile(r"tokeni[sz]ed|xstock|bstocks|prestocks|-ondo|treasury|-fund|heloc", re.IGNORECASE)
+_TOKENIZED_RE = re.compile(r"tokeni[sz]ed|stock|pre-?ipo|-ondo|treasury|-fund|heloc", re.IGNORECASE)
 
 PEG_BAND, PEG_SHARE, PEG_MIN_ROWS, BEHAVIOUR_WINDOW = 0.03, 0.90, 30, "90D"
 FIAT_PEG_STD = 0.006

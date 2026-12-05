@@ -1,0 +1,96 @@
+{
+  "panel": "data/portfolio/panel_fixed_0.5.parquet",
+  "first_day": "2018-01-01",
+  "last_day": "2026-12-01",
+  "rebalance_days": 466,
+  "c2_runs": 200,
+  "cost": 0.002,
+  "rebalance_days_with_grades": 464,
+  "no_grade_weeks": [
+    {
+      "date": "2025-05-05",
+      "held": {
+        "B3": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 10
+        },
+        "B4": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 10
+        },
+        "P1": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 25
+        },
+        "P2": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 25
+        },
+        "P3": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 16
+        },
+        "C1": {
+          "rebalanced": false,
+          "weights_from": "2025-04-28",
+          "held_days": 14,
+          "n_coins": 25
+        }
+      }
+    },
+    {
+      "date": "2026-08-17",
+      "held": {
+        "B3": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 10
+        },
+        "B4": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 10
+        },
+        "P1": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 25
+        },
+        "P2": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 25
+        },
+        "P3": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 25
+        },
+        "C1": {
+          "rebalanced": false,
+          "weights_from": "2026-08-10",
+          "held_days": 14,
+          "n_coins": 25
+        }
+      }
+    }
+  ],
+  "clean_prices": true,
+  "p1_weeks_under_25": 0,
+  "runtime_seconds": 395.9
+}
