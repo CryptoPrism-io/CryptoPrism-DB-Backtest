@@ -76,3 +76,19 @@ def test_year_table_has_all_and_partial_flag():
     assert set(t["year"].astype(str)) == {"all", "2025", "2026"}
     assert t[t["year"].astype(str) == "2026"]["partial"].all()
     assert not t[t["year"].astype(str) == "2025"]["partial"].any()
+
+
+def test_first_day_loss_counts_in_drawdown_and_cagr():
+    f = frame([80, 80, 80, 80, 80, 80, 80, 80])
+    f["ret"] = [-0.2] + [0.0] * 7
+    m = metrics(f)
+    assert m["max_dd"] <= -0.2
+    assert m["cagr"] < 0
+
+
+def test_all_cagr_equals_compounded_daily_returns():
+    idx = pd.date_range("2020-01-01", "2021-12-31", freq="D")
+    r = pd.Series(np.where(np.arange(len(idx)) % 2, 0.002, -0.001), index=idx)
+    f = pd.DataFrame({"equity": 100 * (1 + r).cumprod(), "ret": r, "turnover": 0.0, "cash": 0.0})
+    expected = (1 + r).prod() ** (365 / len(idx)) - 1
+    assert abs(metrics(f)["cagr"] - expected) < 1e-12

@@ -19,8 +19,11 @@ def _returns(equity: pd.DataFrame) -> pd.Series:
 
 
 def metrics(equity: pd.DataFrame) -> dict:
-    eq = equity["equity"].astype(float)
-    r = _returns(equity).to_numpy()
+    ret = _returns(equity)
+    r = ret.to_numpy()
+    # one path for every metric: starts at 1.0 before the first return
+    path = np.concatenate([[1.0], np.cumprod(1.0 + r)])
+    eq = pd.Series(path)
     nan = float("nan")
 
     std = r.std(ddof=1) if len(r) >= 2 else nan
@@ -41,9 +44,9 @@ def metrics(equity: pd.DataFrame) -> dict:
         run = run + 1 if b else 0
         longest = max(longest, run)
 
-    days = (eq.index[-1] - eq.index[0]).days if len(eq) > 1 else 0
-    if days > 0 and eq.iloc[0] > 0:
-        cagr = float((eq.iloc[-1] / eq.iloc[0]) ** (DAYS / days) - 1.0)
+    days = (ret.index[-1] - ret.index[0]).days + 1 if len(ret) else 0
+    if days > 0 and eq.iloc[-1] > 0:
+        cagr = float(eq.iloc[-1] ** (DAYS / days) - 1.0)
     else:
         cagr = nan
     calmar = cagr / abs(max_dd) if max_dd < 0 and not np.isnan(cagr) else nan
