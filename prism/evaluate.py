@@ -93,7 +93,7 @@ def _daily(day: pd.DataFrame) -> dict:
     }
 
 
-def _median_rank_change(graded: pd.DataFrame) -> float:
+def median_rank_change(graded: pd.DataFrame) -> float:
     """Median |pct rank today - pct rank yesterday| over coins graded on consecutive days."""
     g = graded.assign(pct=day_pct(graded["grade"], graded["date"]))[["slug", "date", "pct"]]
     prev = g.assign(date=g["date"] + pd.Timedelta(days=1)).rename(columns={"pct": "prev"})
@@ -105,7 +105,7 @@ def _year_row(name: str, year: int, scored: pd.DataFrame) -> dict:
     graded = scored[scored["grade"].notna()]
     daily = pd.DataFrame([_daily(day) for _, day in scored.groupby("date")], columns=DAILY_METRICS)
     row = {"method": name, "year": year, **daily.mean(skipna=True).to_dict()}
-    row["median_daily_rank_change"] = _median_rank_change(graded)
+    row["median_daily_rank_change"] = median_rank_change(graded)
     row["n_coins"] = int(graded["slug"].nunique())
     row["n_days"] = int(graded.loc[_known(graded["crash"]), "date"].nunique())
     return row

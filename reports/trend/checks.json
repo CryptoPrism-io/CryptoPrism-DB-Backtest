@@ -1,0 +1,587 @@
+{
+  "as_of": "2026-12-01",
+  "long_share": 0.5,
+  "coverage": {
+    "graded_coins": {
+      "2014": 15,
+      "2015": 18,
+      "2016": 32,
+      "2017": 97,
+      "2018": 200,
+      "2019": 294,
+      "2020": 452,
+      "2021": 782,
+      "2022": 1038,
+      "2023": 1088,
+      "2024": 1101,
+      "2025": 1949,
+      "2026": 1079
+    },
+    "graded_rows": {
+      "2013": 0,
+      "2014": 3287,
+      "2015": 3970,
+      "2016": 6937,
+      "2017": 19074,
+      "2018": 54191,
+      "2019": 80021,
+      "2020": 118955,
+      "2021": 217368,
+      "2022": 326212,
+      "2023": 366723,
+      "2024": 372751,
+      "2025": 327969,
+      "2026": 251121
+    },
+    "present_share": {
+      "2014": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9936,
+        "rar_c": 0.8917,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.8917,
+        "base_dmv_durability": 0.8917,
+        "base_dmv_valuation": 0.8917
+      },
+      "2015": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9962,
+        "rar_c": 0.9081,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9081,
+        "base_dmv_durability": 0.9081,
+        "base_dmv_valuation": 0.9081
+      },
+      "2016": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.8547,
+        "rar_c": 0.9472,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9472,
+        "base_dmv_durability": 0.9472,
+        "base_dmv_valuation": 0.9472
+      },
+      "2017": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9778,
+        "rar_c": 0.9809,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9809,
+        "base_dmv_durability": 0.9809,
+        "base_dmv_valuation": 0.9809
+      },
+      "2018": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9978,
+        "rar_c": 0.9933,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9933,
+        "base_dmv_durability": 0.9933,
+        "base_dmv_valuation": 0.9933
+      },
+      "2019": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9947,
+        "rar_c": 0.9954,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9954,
+        "base_dmv_durability": 0.9954,
+        "base_dmv_valuation": 0.9954
+      },
+      "2020": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9839,
+        "rar_c": 0.9969,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9969,
+        "base_dmv_durability": 0.9969,
+        "base_dmv_valuation": 0.9969
+      },
+      "2021": {
+        "trend_a": 1.0,
+        "trend_b": 0.9999,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9902,
+        "rar_c": 0.9983,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9983,
+        "base_dmv_durability": 0.9983,
+        "base_dmv_valuation": 0.9983
+      },
+      "2022": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9911,
+        "rar_c": 0.9989,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.9989,
+        "base_dmv_durability": 0.9989,
+        "base_dmv_valuation": 0.9989
+      },
+      "2023": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9789,
+        "rar_c": 0.999,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.999,
+        "base_dmv_durability": 0.999,
+        "base_dmv_valuation": 0.999
+      },
+      "2024": {
+        "trend_a": 1.0,
+        "trend_b": 1.0,
+        "trend_c": 1.0,
+        "quality": 1.0,
+        "rar_a": 1.0,
+        "rar_b": 0.9851,
+        "rar_c": 0.999,
+        "base_return": 1.0,
+        "base_vol": 1.0,
+        "base_dmv_momentum": 0.999,
+        "base_dmv_durability": 0.999,
+        "base_dmv_valuation": 0.999
+      },
+      "2025": {
+        "trend_a": 0.9998,
+        "trend_b": 0.9999,
+        "trend_c": 0.9999,
+        "quality": 0.9999,
+        "rar_a": 0.9999,
+        "rar_b": 0.9845,
+        "rar_c": 0.9988,
+        "base_return": 0.9999,
+        "base_vol": 0.9999,
+        "base_dmv_momentum": 0.9821,
+        "base_dmv_durability": 0.9821,
+        "base_dmv_valuation": 0.9821
+      },
+      "2026": {
+        "trend_a": 0.9996,
+        "trend_b": 0.9998,
+        "trend_c": 0.9996,
+        "quality": 0.9996,
+        "rar_a": 0.9996,
+        "rar_b": 0.9688,
+        "rar_c": 0.9983,
+        "base_return": 0.9996,
+        "base_vol": 0.9996,
+        "base_dmv_momentum": 0.6691,
+        "base_dmv_durability": 0.6691,
+        "base_dmv_valuation": 0.6691
+      }
+    },
+    "common_coin_days": {
+      "2018": {
+        "quality_14": 53812,
+        "quality_28": 53796,
+        "rar_14": 53693,
+        "rar_28": 53677,
+        "trend_14": 53812,
+        "trend_28": 53796
+      },
+      "2019": {
+        "quality_14": 79644,
+        "quality_28": 79630,
+        "rar_14": 79228,
+        "rar_28": 79216,
+        "trend_14": 79644,
+        "trend_28": 79630
+      },
+      "2020": {
+        "quality_14": 118589,
+        "quality_28": 118589,
+        "rar_14": 116676,
+        "rar_28": 116676,
+        "trend_14": 118589,
+        "trend_28": 118589
+      },
+      "2021": {
+        "quality_14": 216943,
+        "quality_28": 216948,
+        "rar_14": 214841,
+        "rar_28": 214826,
+        "trend_14": 216957,
+        "trend_28": 216943
+      },
+      "2022": {
+        "quality_14": 325737,
+        "quality_28": 325732,
+        "rar_14": 322828,
+        "rar_28": 322832,
+        "trend_14": 325737,
+        "trend_28": 325738
+      },
+      "2023": {
+        "quality_14": 366253,
+        "quality_28": 366173,
+        "rar_14": 358541,
+        "rar_28": 358457,
+        "trend_14": 366266,
+        "trend_28": 366173
+      },
+      "2024": {
+        "quality_14": 372298,
+        "quality_28": 372215,
+        "rar_14": 366780,
+        "rar_28": 366729,
+        "trend_14": 372306,
+        "trend_28": 372255
+      },
+      "2025": {
+        "quality_14": 306077,
+        "quality_28": 292865,
+        "rar_14": 302718,
+        "rar_28": 290345,
+        "trend_14": 307131,
+        "trend_28": 294405
+      },
+      "2026": {
+        "quality_14": 164014,
+        "quality_28": 160861,
+        "rar_14": 160028,
+        "rar_28": 157292,
+        "trend_14": 164588,
+        "trend_28": 161697
+      }
+    },
+    "test_years_under_150_coins": []
+  },
+  "dmv_vs_plain": {
+    "trend": {
+      "old": "base_dmv_momentum",
+      "plain": "base_return",
+      "by_horizon": {
+        "14": {
+          "years_old_beats_plain": 7,
+          "years": 9,
+          "mean_base_dmv_momentum": -0.01449346336831585,
+          "mean_base_return": -0.03977419509827031
+        },
+        "28": {
+          "years_old_beats_plain": 6,
+          "years": 9,
+          "mean_base_dmv_momentum": -0.021032851836337765,
+          "mean_base_return": -0.042936496871257696
+        }
+      }
+    },
+    "rar": {
+      "old": "base_dmv_valuation",
+      "plain": "base_return",
+      "by_horizon": {
+        "14": {
+          "years_old_beats_plain": 6,
+          "years": 9,
+          "mean_base_dmv_valuation": -0.02052275007211056,
+          "mean_base_return": -0.03975309140253933
+        },
+        "28": {
+          "years_old_beats_plain": 6,
+          "years": 9,
+          "mean_base_dmv_valuation": -0.03222921138872106,
+          "mean_base_return": -0.04286556850915521
+        }
+      }
+    },
+    "quality": {
+      "old": "base_dmv_durability",
+      "plain": "base_vol",
+      "by_horizon": {
+        "14": {
+          "years_old_beats_plain": 0,
+          "years": 9,
+          "mean_base_dmv_durability": -0.06173717316475743,
+          "mean_base_vol": 0.4809446702178162
+        },
+        "28": {
+          "years_old_beats_plain": 0,
+          "years": 9,
+          "mean_base_dmv_durability": -0.04190176562241662,
+          "mean_base_vol": 0.4826048764688008
+        }
+      }
+    }
+  },
+  "direction": {
+    "share_by_year": {
+      "2014": {
+        "Strong uptrend": 0.0076,
+        "Uptrend": 0.1965,
+        "Sideways": 0.1789,
+        "Downtrend": 0.4524,
+        "Strong downtrend": 0.1646
+      },
+      "2015": {
+        "Strong uptrend": 0.0088,
+        "Uptrend": 0.3098,
+        "Sideways": 0.1947,
+        "Downtrend": 0.4441,
+        "Strong downtrend": 0.0426
+      },
+      "2016": {
+        "Strong uptrend": 0.017,
+        "Uptrend": 0.4045,
+        "Sideways": 0.2251,
+        "Downtrend": 0.3208,
+        "Strong downtrend": 0.0326
+      },
+      "2017": {
+        "Strong uptrend": 0.0909,
+        "Uptrend": 0.5591,
+        "Sideways": 0.1755,
+        "Downtrend": 0.1515,
+        "Strong downtrend": 0.023
+      },
+      "2018": {
+        "Strong uptrend": 0.0102,
+        "Uptrend": 0.1706,
+        "Sideways": 0.1923,
+        "Downtrend": 0.4337,
+        "Strong downtrend": 0.1933
+      },
+      "2019": {
+        "Strong uptrend": 0.0024,
+        "Uptrend": 0.3028,
+        "Sideways": 0.1763,
+        "Downtrend": 0.4498,
+        "Strong downtrend": 0.0686
+      },
+      "2020": {
+        "Strong uptrend": 0.0094,
+        "Uptrend": 0.4157,
+        "Sideways": 0.2177,
+        "Downtrend": 0.321,
+        "Strong downtrend": 0.0362
+      },
+      "2021": {
+        "Strong uptrend": 0.0359,
+        "Uptrend": 0.4519,
+        "Sideways": 0.2027,
+        "Downtrend": 0.2459,
+        "Strong downtrend": 0.0636
+      },
+      "2022": {
+        "Strong uptrend": 0.0018,
+        "Uptrend": 0.1424,
+        "Sideways": 0.1648,
+        "Downtrend": 0.5477,
+        "Strong downtrend": 0.1433
+      },
+      "2023": {
+        "Strong uptrend": 0.0054,
+        "Uptrend": 0.359,
+        "Sideways": 0.1828,
+        "Downtrend": 0.4272,
+        "Strong downtrend": 0.0256
+      },
+      "2024": {
+        "Strong uptrend": 0.0052,
+        "Uptrend": 0.3444,
+        "Sideways": 0.2054,
+        "Downtrend": 0.3978,
+        "Strong downtrend": 0.0473
+      },
+      "2025": {
+        "Strong uptrend": 0.0021,
+        "Uptrend": 0.2105,
+        "Sideways": 0.1649,
+        "Downtrend": 0.5294,
+        "Strong downtrend": 0.0931
+      },
+      "2026": {
+        "Strong uptrend": 0.0028,
+        "Uptrend": 0.2174,
+        "Sideways": 0.1846,
+        "Downtrend": 0.5426,
+        "Strong downtrend": 0.0527
+      }
+    },
+    "n_words_by_year": {
+      "2014": 3287,
+      "2015": 3970,
+      "2016": 6895,
+      "2017": 19052,
+      "2018": 54135,
+      "2019": 79943,
+      "2020": 118871,
+      "2021": 217113,
+      "2022": 326118,
+      "2023": 366428,
+      "2024": 372382,
+      "2025": 325091,
+      "2026": 245264
+    },
+    "worst_days": [
+      {
+        "date": "2020-03-12",
+        "median_ret_1d": -0.4157,
+        "down_share": 0.8759,
+        "n_coins": 282
+      },
+      {
+        "date": "2021-05-19",
+        "median_ret_1d": -0.2977,
+        "down_share": 0.6316,
+        "n_coins": 551
+      },
+      {
+        "date": "2018-01-16",
+        "median_ret_1d": -0.271,
+        "down_share": 0.0505,
+        "n_coins": 99
+      },
+      {
+        "date": "2022-05-11",
+        "median_ret_1d": -0.232,
+        "down_share": 0.9704,
+        "n_coins": 879
+      },
+      {
+        "date": "2025-10-10",
+        "median_ret_1d": -0.2173,
+        "down_share": 0.7497,
+        "n_coins": 751
+      },
+      {
+        "date": "2018-02-05",
+        "median_ret_1d": -0.2137,
+        "down_share": 0.3482,
+        "n_coins": 112
+      },
+      {
+        "date": "2021-06-21",
+        "median_ret_1d": -0.2083,
+        "down_share": 0.8394,
+        "n_coins": 573
+      },
+      {
+        "date": "2018-11-19",
+        "median_ret_1d": -0.2,
+        "down_share": 0.913,
+        "n_coins": 184
+      },
+      {
+        "date": "2022-11-09",
+        "median_ret_1d": -0.1838,
+        "down_share": 0.8517,
+        "n_coins": 964
+      },
+      {
+        "date": "2018-09-05",
+        "median_ret_1d": -0.168,
+        "down_share": 0.5802,
+        "n_coins": 162
+      },
+      {
+        "date": "2019-09-24",
+        "median_ret_1d": -0.1622,
+        "down_share": 0.7749,
+        "n_coins": 231
+      },
+      {
+        "date": "2021-05-23",
+        "median_ret_1d": -0.1574,
+        "down_share": 0.6865,
+        "n_coins": 555
+      },
+      {
+        "date": "2021-09-07",
+        "median_ret_1d": -0.153,
+        "down_share": 0.2067,
+        "n_coins": 653
+      },
+      {
+        "date": "2018-02-01",
+        "median_ret_1d": -0.1493,
+        "down_share": 0.0721,
+        "n_coins": 111
+      },
+      {
+        "date": "2020-09-03",
+        "median_ret_1d": -0.1493,
+        "down_share": 0.3718,
+        "n_coins": 347
+      },
+      {
+        "date": "2018-04-25",
+        "median_ret_1d": -0.149,
+        "down_share": 0.0606,
+        "n_coins": 132
+      },
+      {
+        "date": "2021-02-23",
+        "median_ret_1d": -0.1483,
+        "down_share": 0.0635,
+        "n_coins": 488
+      },
+      {
+        "date": "2018-02-04",
+        "median_ret_1d": -0.1478,
+        "down_share": 0.1071,
+        "n_coins": 112
+      },
+      {
+        "date": "2022-05-09",
+        "median_ret_1d": -0.1448,
+        "down_share": 0.9408,
+        "n_coins": 878
+      },
+      {
+        "date": "2018-01-30",
+        "median_ret_1d": -0.1447,
+        "down_share": 0.0187,
+        "n_coins": 107
+      }
+    ],
+    "worst_days_down_share_mean": 0.505665,
+    "worst_days_with_majority_down": 11,
+    "all_test_days_down_share": 0.5179260406251707
+  }
+}
