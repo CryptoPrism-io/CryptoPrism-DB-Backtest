@@ -42,16 +42,20 @@ SPIKE, DIP, SPIKE_BACK, DIP_BACK, REVERT_DAYS = 10.0, 0.1, 2.0, 0.5, 7
 
 
 def clean_prices(close: pd.DataFrame, max_passes: int = 50):
-    """Set reverting one-day spikes and dips to NaN (gaps the simulator carries through).
+    """Replace reverting one-day spikes and dips with the last good close (a 0% day).
 
     Spike: close_t > 10 x the previous close and, within the next 7 days, a close below 2 x that
     previous close. Dip: close_t < previous / 10 and, within 7 days, a close above half of it.
     A 10x move that holds is kept. Passes repeat so that a spike lasting several days is removed
     day by day, each day compared with the last good close. Returns (clean, counts per slug).
+
+    The test looks at t+1..t+7, so a bad close is filled, never left as NaN: the engine drops a
+    coin with no row on a rebalance day, and a NaN would let next week's prices change a pick.
     """
     ratio = close / close.ffill().shift(1)
     cand = ((ratio > SPIKE) | (ratio < DIP)).any()
     sub = close.loc[:, cand[cand].index].copy()
+    bad = pd.DataFrame(False, index=sub.index, columns=sub.columns)
     spikes = pd.Series(0, index=sub.columns)
     dips = pd.Series(0, index=sub.columns)
     for _ in range(max_passes):
@@ -65,9 +69,10 @@ def clean_prices(close: pd.DataFrame, max_passes: int = 50):
             break
         spikes += spike.sum()
         dips += dip.sum()
+        bad |= spike | dip
         sub = sub.mask(spike | dip)
     out = close.copy()
-    out[sub.columns] = sub
+    out[sub.columns] = sub.where(~bad, sub.ffill())
     counts = pd.DataFrame({"spikes": spikes, "dips": dips})
     counts = counts[(counts["spikes"] + counts["dips"]) > 0].sort_index()
     return out, counts

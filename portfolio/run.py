@@ -79,7 +79,7 @@ def price_jumps(schedule: dict, rets: pd.DataFrame, last: pd.Timestamp, jump: fl
             "largest": [{"date": d.date().isoformat(), "slug": c, "ret": v} for d, c, v in hits[:5]]}
 
 
-def no_grade_weeks(scheds: dict, grades: pd.DataFrame, days, names) -> list[dict]:
+def no_grade_weeks(scheds: dict, grades: pd.DataFrame, days, names, last) -> list[dict]:
     """Rebalance days with no grades: each portfolio skips the rebalance and keeps what it held."""
     graded = set(pd.to_datetime(grades["date"].unique()))
     out = []
@@ -88,8 +88,10 @@ def no_grade_weeks(scheds: dict, grades: pd.DataFrame, days, names) -> list[dict
         for k in names:
             prior = [d for d in scheds[k] if d <= t]
             if prior:
-                held[k] = {"rebalanced": t in scheds[k], "weights_from": max(prior).date().isoformat(),
-                           "n_coins": int(len(scheds[k][max(prior)]))}
+                start = max(prior)
+                end = min([d for d in scheds[k] if d > t], default=pd.Timestamp(last))
+                held[k] = {"rebalanced": t in scheds[k], "weights_from": start.date().isoformat(),
+                           "held_days": int((end - start).days), "n_coins": int(len(scheds[k][start]))}
         out.append({"date": t.date().isoformat(), "held": held})
     return out
 
@@ -266,8 +268,9 @@ def verdict_md(name, b, summ, summ0, rank, fit_log, p3_sharpe, p3_sharpe0, leaks
     else:
         L += ["", f"This run uses clean prices: {bad['n_spikes']} one-day spikes (> 10x, back below 2x within "
               f"7 days) and {bad['n_dips']} one-day dips (< 1/10, back above half within 7 days) on "
-              f"{bad['n_coins']} coins were set to gaps before simulating. Jumps left above are moves "
-              "that held for more than 7 days. The filter applies to the simulation only; "
+              f"{bad['n_coins']} coins were replaced with the last good close before simulating "
+              "(a 0% day; the coin stays buyable, so the 7-day look ahead changes no pick or weight). "
+              "Jumps left above are moves that held for more than 7 days. The filter applies to the simulation only; "
               "the Prism grades are unchanged. Per-coin counts are in bad_prices.json.", ""]
 
     L += ["## Notes", "",
@@ -281,10 +284,12 @@ def verdict_md(name, b, summ, summ0, rank, fit_log, p3_sharpe, p3_sharpe0, leaks
               + (" (" + ", ".join(w["date"] for w in weeks) + ")." if weeks else ".")
               + " The count of weeks under 25 coins above covers graded weeks only."]
         for w in weeks:
-            kept = sorted(k for k, h in w["held"].items() if not h["rebalanced"])
-            L.append(f"  - {w['date']}: {', '.join(kept)} skipped the rebalance and kept the weights set on "
-                     f"{w['held'].get('P1', {}).get('weights_from', 'n/a')} for 14 days. "
-                     "B1, B2 and P4 do not rebalance on weekly grades. Details in run_info.json.")
+            kept = {k: h for k, h in w["held"].items() if not h["rebalanced"]}
+            spans = sorted({(h["weights_from"], h["held_days"]) for h in kept.values()})
+            span = "; ".join(f"set on {f} for {n} days" for f, n in spans)
+            L.append(f"  - {w['date']}: {', '.join(sorted(kept))} skipped the rebalance and kept the weights "
+                     f"{span}. Not checked: {', '.join(no_grade['not_checked'])} (no weekly grade rebalance). "
+                     "Details in run_info.json.")
         L += [""]
     return "\n".join(L)
 
@@ -293,7 +298,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--panel", required=True)
     ap.add_argument("--name", required=True)
-    ap.add_argument("--clean-prices", action="store_true", help="set reverting one-day spikes and dips to gaps")
+    ap.add_argument("--clean-prices", action="store_true", help="replace reverting one-day spikes and dips with the last good close")
     ap.add_argument("--rules", default="today's rules", help="wording for the verdict line")
     args = ap.parse_args(argv)
     t0 = time.time()
@@ -319,7 +324,8 @@ def main(argv=None):
     leaks = {k: leak_shares(scheds[k], last) for k in ("P1", "P3")}
     summ, summ0 = summary_rows(yt, c2_names), summary_rows(yt0, c2_names)
     years_tested = sorted(b["test1"]["detail"])
-    no_grade = no_grade_weeks(scheds, grades, days, [k for k in ORDER if k in scheds and k not in ("B1", "B2", "P4")])
+    not_weekly = ["B1", "B2", "P4"]
+    no_grade = no_grade_weeks(scheds, grades, days, [k for k in ORDER if k in scheds and k not in not_weekly], last)
 
     out = OUT_ROOT / args.name
     out.mkdir(parents=True, exist_ok=True)
@@ -341,7 +347,7 @@ def main(argv=None):
         args.name, b, summ, summ0, rank, fit_log,
         float(summ.loc["P3", "sharpe"]), float(summ0.loc["P3", "sharpe"]),
         leaks, counts, last, years_tested, jumps, args.rules,
-        {"weeks": no_grade, "n_days": len(days)}, bad))
+        {"weeks": no_grade, "n_days": len(days), "not_checked": not_weekly}, bad))
     runtime = time.time() - t0
     _dump({"panel": args.panel, "first_day": START.date().isoformat(), "last_day": last.date().isoformat(),
            "rebalance_days": len(days), "c2_runs": len(c2_names), "cost": COST,

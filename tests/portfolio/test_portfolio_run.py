@@ -29,8 +29,8 @@ def test_no_grade_weeks_lists_skipped_rebalances_and_what_was_kept():
     grades = pd.DataFrame({"slug": ["a", "a"], "date": [T0, t2], "grade": [1.0, 1.0]})
     scheds = {"P1": {T0: pd.Series({"a": 1.0}), t2: pd.Series({"a": 1.0})},
               "B2": {d: pd.Series({"bitcoin": 0.6, "ethereum": 0.4}) for d in (T0, T1, t2)}}
-    out = no_grade_weeks(scheds, grades, [T0, T1, t2], ["B2", "P1"])
+    out = no_grade_weeks(scheds, grades, [T0, T1, t2], ["B2", "P1"], t2 + pd.Timedelta(days=7))
     assert [w["date"] for w in out] == [T1.date().isoformat()]
     held = out[0]["held"]
-    assert held["P1"] == {"rebalanced": False, "weights_from": T0.date().isoformat(), "n_coins": 1}
+    assert held["P1"] == {"rebalanced": False, "weights_from": T0.date().isoformat(), "held_days": 14, "n_coins": 1}
     assert held["B2"]["rebalanced"]

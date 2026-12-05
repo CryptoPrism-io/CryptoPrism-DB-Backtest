@@ -48,7 +48,7 @@ Result: **pass**. C1 was worse in 6 of 9 years (2018, 2021, 2022, 2023, 2025, 20
 | P2 | 1.0% | 63.3% | 0.34 | -91.1% | -46.2% | 18.5 |
 | P3 | 6.2% | 61.4% | 0.41 | -85.7% | -46.2% | 33.8 |
 | P4 | -1.5% | 69.7% | 0.33 | -93.3% | -48.0% | 1.3 |
-| C1 | 817.6% | 151.9% | 2.03 | -94.4% | -46.7% | 35.3 |
+| C1 | 820.6% | 151.8% | 2.03 | -94.4% | -46.7% | 35.3 |
 | C2 median | -6.5% | 80.8% | 0.33 | -95.9% | -50.3% | 98.3 |
 
 C2 median is the median of 200 random-25 runs, metric by metric. Turnover / yr is the summed weekly turnover divided by the years tested.
@@ -91,7 +91,7 @@ Weight-days = the schedule weight times the days it was held, over all weeks.
 | P2 | 1.0% | 4.8% | 0.34 | 0.40 |
 | P3 | 6.2% | 13.6% | 0.41 | 0.52 |
 | P4 | -1.5% | -1.2% | 0.33 | 0.34 |
-| C1 | 817.6% | 884.7% | 2.03 | 2.08 |
+| C1 | 820.6% | 887.9% | 2.03 | 2.08 |
 | C2 median | -6.5% | 13.9% | 0.33 | 0.53 |
 
 ## Price data warning
@@ -103,7 +103,7 @@ Some held coins jump more than +900% in one day. Most look like bad prices, then
 - C1: 3 held coin-days, 3 coins. Largest: poolz-finance 9,471% on 2023-04-01, gifto 2,230% on 2025-04-27, crpt 1,225% on 2024-09-13.
 - B3: 0 held coin-days, 0 coins.
 
-This run uses clean prices: 88 one-day spikes (> 10x, back below 2x within 7 days) and 122 one-day dips (< 1/10, back above half within 7 days) on 65 coins were set to gaps before simulating. Jumps left above are moves that held for more than 7 days. The filter applies to the simulation only; the Prism grades are unchanged. Per-coin counts are in bad_prices.json.
+This run uses clean prices: 88 one-day spikes (> 10x, back below 2x within 7 days) and 122 one-day dips (< 1/10, back above half within 7 days) on 65 coins were replaced with the last good close before simulating (a 0% day; the coin stays buyable, so the 7-day look ahead changes no pick or weight). Jumps left above are moves that held for more than 7 days. The filter applies to the simulation only; the Prism grades are unchanged. Per-coin counts are in bad_prices.json.
 
 ## Notes
 
@@ -112,5 +112,5 @@ This run uses clean prices: 88 one-day spikes (> 10x, back below 2x within 7 day
 - Return alone never decides the verdict.
 
 - Rebalance days with no grades at all: 2 of 466 (2025-05-05, 2026-08-17). The count of weeks under 25 coins above covers graded weeks only.
-  - 2025-05-05: B3, B4, C1, P1, P2, P3 skipped the rebalance and kept the weights set on 2025-04-28 for 14 days. B1, B2 and P4 do not rebalance on weekly grades. Details in run_info.json.
-  - 2026-08-17: B3, B4, C1, P1, P2, P3 skipped the rebalance and kept the weights set on 2026-08-10 for 14 days. B1, B2 and P4 do not rebalance on weekly grades. Details in run_info.json.
+  - 2025-05-05: B3, B4, C1, P1, P2, P3 skipped the rebalance and kept the weights set on 2025-04-28 for 14 days. Not checked: B1, B2, P4 (no weekly grade rebalance). Details in run_info.json.
+  - 2026-08-17: B3, B4, C1, P1, P2, P3 skipped the rebalance and kept the weights set on 2026-08-10 for 14 days. Not checked: B1, B2, P4 (no weekly grade rebalance). Details in run_info.json.

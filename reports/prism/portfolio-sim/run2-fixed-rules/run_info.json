@@ -13,31 +13,37 @@
         "B3": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 10
         },
         "B4": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 10
         },
         "P1": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 25
         },
         "P2": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 25
         },
         "P3": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 16
         },
         "C1": {
           "rebalanced": false,
           "weights_from": "2025-04-28",
+          "held_days": 14,
           "n_coins": 25
         }
       }
@@ -48,31 +54,37 @@
         "B3": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 10
         },
         "B4": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 10
         },
         "P1": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 25
         },
         "P2": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 25
         },
         "P3": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 25
         },
         "C1": {
           "rebalanced": false,
           "weights_from": "2026-08-10",
+          "held_days": 14,
           "n_coins": 25
         }
       }
@@ -80,5 +92,5 @@
   ],
   "clean_prices": true,
   "p1_weeks_under_25": 0,
-  "runtime_seconds": 636.2
+  "runtime_seconds": 395.9
 }
