@@ -615,5 +615,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--out", type=Path, default=OUT_DIR)
+    ap.add_argument("--checks", action="store_true", help="robustness checks only (writes checks.md, checks.json)")
     a = ap.parse_args()
-    main(a.out, workers=a.workers)
+    if a.checks:
+        from signals.checks import main as run_checks
+        run_checks(a.out, workers=a.workers)
+    else:
+        main(a.out, workers=a.workers)

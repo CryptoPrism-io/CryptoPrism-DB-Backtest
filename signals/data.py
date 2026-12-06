@@ -90,14 +90,14 @@ def dollar_volume(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
     return volume.where(close.notna())
 
 
-def universe(close: pd.DataFrame, volume: pd.DataFrame, grades: pd.DataFrame) -> pd.DataFrame:
-    """Top 100 graded coins on t by 30-day median dollar volume (data <= t); ties by slug ascending."""
+def universe(close: pd.DataFrame, volume: pd.DataFrame, grades: pd.DataFrame, top_n: int = TOP_N) -> pd.DataFrame:
+    """Top top_n (default 100) graded coins on t by 30-day median dollar volume (data <= t); ties by slug ascending."""
     graded = pd.Series(True, index=pd.MultiIndex.from_frame(grades[["date", "slug"]])).unstack(fill_value=False)
     graded = graded.reindex(index=close.index, columns=close.columns, fill_value=False).astype(bool)
     dv = dollar_volume(close, volume).rolling(DV_WINDOW, min_periods=DV_MIN_ROWS).median()
     score = dv.where(graded).sort_index(axis=1)
     rank = score.rank(axis=1, method="first", ascending=False)
-    return (rank <= TOP_N).reindex(columns=close.columns)
+    return (rank <= top_n).reindex(columns=close.columns)
 
 
 def shortable(univ: pd.DataFrame, first_date: pd.Series) -> pd.DataFrame:
@@ -106,11 +106,11 @@ def shortable(univ: pd.DataFrame, first_date: pd.Series) -> pd.DataFrame:
     return univ & (age >= np.timedelta64(SHORT_HISTORY_DAYS, "D"))
 
 
-def build_full(ohlcv: pd.DataFrame, grades: pd.DataFrame) -> dict:
+def build_full(ohlcv: pd.DataFrame, grades: pd.DataFrame, top_n: int = TOP_N) -> dict:
     """Everything that is causal, over all dates, restricted to slugs that are ever graded."""
     ohlcv = ohlcv[ohlcv["slug"].isin(set(grades["slug"]))]
     raw = raw_tables(ohlcv)
-    univ = universe(raw["close"], raw["volume"], grades)
+    univ = universe(raw["close"], raw["volume"], grades, top_n)
     first = ohlcv.groupby("slug")["date"].min()
     return {**raw, "universe": univ, "shortable": shortable(univ, first),
             "raw_jump": raw_jump(raw["close"]), "grades": grades}
@@ -120,13 +120,19 @@ def _sources(panel_path: Path, data_dir: Path) -> list:
     return [Path(panel_path), *sorted(Path(data_dir).glob("ohlcv_*.parquet"))]
 
 
-def _full(panel_path: Path, data_dir: Path, cache_dir: Path) -> dict:
+def cache_dir_for(cache_dir: Path, top_n: int) -> Path:
+    """The default universe keeps the original cache folder; any other size gets its own sibling."""
+    return cache_dir if top_n == TOP_N else cache_dir.with_name(f"{cache_dir.name}_top{top_n}")
+
+
+def _full(panel_path: Path, data_dir: Path, cache_dir: Path, top_n: int = TOP_N) -> dict:
     """Full (unsealed) causal tables, cached; the seal is applied by load()."""
+    cache_dir = cache_dir_for(cache_dir, top_n)
     files = {k: cache_dir / f"{k}.parquet" for k in (*CACHED, "grades")}
     newest = max(p.stat().st_mtime for p in _sources(panel_path, data_dir))
     if all(f.exists() and f.stat().st_mtime >= newest for f in files.values()):
         return {k: pd.read_parquet(f) for k, f in files.items()}
-    full = build_full(load_ohlcv(data_dir), daily_grades(pd.read_parquet(panel_path)))
+    full = build_full(load_ohlcv(data_dir), daily_grades(pd.read_parquet(panel_path)), top_n)
     cache_dir.mkdir(parents=True, exist_ok=True)
     for k, f in files.items():
         full[k].to_parquet(f)
@@ -158,8 +164,8 @@ def seal(full: dict, until: pd.Timestamp | None) -> Inputs:
 
 
 def load(unseal: bool = False, *, panel_path: Path = PANEL_PATH, data_dir: Path = DATA_DIR,
-         cache_dir: Path = CACHE_DIR, log_path: Path = UNSEAL_LOG) -> Inputs:
-    full = _full(Path(panel_path), Path(data_dir), Path(cache_dir))
+         cache_dir: Path = CACHE_DIR, log_path: Path = UNSEAL_LOG, top_n: int = TOP_N) -> Inputs:
+    full = _full(Path(panel_path), Path(data_dir), Path(cache_dir), top_n)
     if unseal:
         _log_unseal(Path(log_path))
         return seal(full, None)

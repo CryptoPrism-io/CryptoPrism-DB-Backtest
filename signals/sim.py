@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from signals.data import JUMP_DOWN, JUMP_UP
-from signals.rules import eligible, entries, regime
+from signals.rules import SLOTS, eligible, entries, regime
 
 START_EQUITY = 100.0
 RISK = 0.01
@@ -103,7 +103,7 @@ def _arr(df, idx, cols, dtype=float, fill=np.nan):
 
 
 class _Book:
-    def __init__(self, inp, feat, cfg, start, end, funding, cost, slot_cap=True):
+    def __init__(self, inp, feat, cfg, start, end, funding, cost, slot_cap=True, slots=None):
         self.cfg, self.funding, self.cost, self.slot_cap = cfg, funding, cost, slot_cap
         idx = inp.close_c.index
         cols = inp.close_c.columns
@@ -128,6 +128,8 @@ class _Book:
         reg = regime(feat, cfg.regime).reindex(idx)
         self.bull = reg["bull"].fillna(False).to_numpy(bool)
         self.slots = reg["slots"].fillna(0).to_numpy(int)
+        if slots is not None:  # scale the regime's slot count, so regime B's halving keeps its ratio
+            self.slots = self.slots * int(slots) // SLOTS
         self.strength = {"long": _arr(_strength(inp, feat, cfg.entry, "long", cfg.risk_floor), idx, cols)}
         self.elig = {"long": _arr(_eligible(inp, feat, "long", cfg.risk_floor), idx, cols, bool, False)}
         if cfg.book == "long_short":
@@ -336,6 +338,14 @@ def _random_picker(counts: dict, rng):
     return pick
 
 
+def _fill_picker(rng):
+    """No selection: every free slot goes to a random coin that passes the real book's gates."""
+    def pick(book: _Book, i: int, side: str):
+        ok = book.elig[side][i] & ~book.held() & ~np.isnan(book.o[i + 1]) & (book.atr[i] > 0)
+        return rng.permutation(np.flatnonzero(ok)), np.inf
+    return pick
+
+
 def _counts(trades: pd.DataFrame, dates) -> pd.DataFrame:
     c = trades.groupby(["entry_date", "side"]).size().unstack(fill_value=0)
     return c.reindex(index=dates, columns=["long", "short"], fill_value=0).astype(int)
@@ -343,24 +353,31 @@ def _counts(trades: pd.DataFrame, dates) -> pd.DataFrame:
 
 def simulate(inp, feat, config: Config, start, end, funding: float = 0.10, cost: float = 0.002,
              random_seed: int | None = None, open_counts: pd.DataFrame | None = None,
-             random_slot_cap: bool = True) -> Result:
+             random_slot_cap: bool = True, slots: int | None = None, fill_seed: int | None = None) -> Result:
     """Run one config from start to end (inclusive).
 
     With random_seed, each day opens as many random eligible coins per side as the real run opened
     (open_counts; computed by a real run first when not given), with the same gates, sizing and exits.
     random_slot_cap=False lets the random book exceed its regime slots to hit the counts exactly.
+    slots replaces the 10-slot book size (regime B's halving scales with it). With fill_seed, the
+    entry signal is dropped: each day every free slot opens a random eligible coin (same exits).
     """
     if config.book not in ("long", "long_short"):
         raise ValueError(f"unknown book {config.book!r}")
+    if fill_seed is not None:
+        book = _Book(inp, feat, config, start, end, funding, cost, slots=slots)
+        eq = book.run(_fill_picker(np.random.default_rng(fill_seed)))
+        trades = book.trades()
+        return Result(eq, trades, _counts(trades, eq.index), config)
     if random_seed is None or open_counts is None:
-        real = _Book(inp, feat, config, start, end, funding, cost)
+        real = _Book(inp, feat, config, start, end, funding, cost, slots=slots)
         eq = real.run(_real_picker)
         trades = real.trades()
         counts = _counts(trades, eq.index)
         if random_seed is None:
             return Result(eq, trades, counts, config)
         open_counts = counts
-    book = _Book(inp, feat, config, start, end, funding, cost, slot_cap=random_slot_cap)
+    book = _Book(inp, feat, config, start, end, funding, cost, slot_cap=random_slot_cap, slots=slots)
     want = {(d, side): int(n) for side in ("long", "short") for d, n in open_counts[side].items() if n}
     eq = book.run(_random_picker(want, np.random.default_rng(random_seed)))
     trades = book.trades()

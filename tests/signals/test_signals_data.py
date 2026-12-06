@@ -180,3 +180,12 @@ def test_bad_open_on_good_close_day_becomes_close():
     assert inputs.open_c.loc[d, "a"] == 1.0
     assert inputs.low_c.loc[d, "a"] == pytest.approx(0.9)  # high and low were in range, so kept
     assert inputs.high_c.loc[d, "a"] == pytest.approx(1.1)
+
+
+def test_top_n_has_its_own_cache_and_default_is_unchanged(sources):
+    default = load(**sources)
+    one = load(top_n=1, **sources)
+    assert sources["cache_dir"].exists() and sd.cache_dir_for(sources["cache_dir"], 1).exists()
+    assert sd.cache_dir_for(sources["cache_dir"], sd.TOP_N) == sources["cache_dir"]
+    assert one.universe.sum(axis=1).max() == 1 and default.universe.sum(axis=1).max() == 2
+    pd.testing.assert_frame_equal(load(**sources).universe, default.universe, check_freq=False)
