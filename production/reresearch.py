@@ -69,6 +69,12 @@ def window_for(seal) -> research.Window:
     return research.Window(research.START, seal, tuple(range(FIRST_TEST_YEAR, last + 1)))
 
 
+def tested_end(w: research.Window) -> pd.Timestamp:
+    """The last day the walk-forward book covers: 31 Dec of the last test year, or the seal if earlier.
+    BTC is measured over the same days, so a dropped partial year is in neither."""
+    return min(w.end, pd.Timestamp(f"{w.test_years[-1]}-12-31"))
+
+
 def long_configs() -> list[Config]:
     return [c for c in research.all_configs() if c.book == "long"]
 
@@ -95,7 +101,7 @@ def rerun(inp, feat, w: research.Window, frozen: Config, configs=None, seeds=res
     grid, runs = research.run_grid(inp, feat, configs, workers, w, share=share)
     picks, book = research.walk_forward(grid, runs, long_only=True, w=w)
     randoms = research.controls(inp, feat, picks, runs, seeds, workers, w=w, share=share)
-    btc = research.btc_equity(inp, w.test_years[0], w.end)
+    btc = research.btc_equity(inp, w.test_years[0], tested_end(w))
     result = research.bar(book.equity, [r.equity for r in randoms], btc, years=list(w.test_years))
     candidate = research.frozen_rules(grid, allow_shorts=False, w=w)
 

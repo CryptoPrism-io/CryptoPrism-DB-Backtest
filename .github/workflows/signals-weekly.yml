@@ -99,6 +99,7 @@ jobs:
               || { echo "::error::PR not created. Allow Actions to create pull requests (Settings > Actions > General), or open it from $branch by hand."; exit 1; }
           fi
       - name: Keep the note for the weekly report
+        if: always() # also when only the PR step failed: the research itself finished
         uses: actions/upload-artifact@v4
         with:
           name: monthly-research

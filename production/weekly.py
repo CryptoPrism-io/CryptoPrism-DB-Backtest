@@ -37,13 +37,15 @@ START_EQUITY = 100.0
 MIN_TRADES = 20
 Z90 = 1.6448536269514722
 LIVE_TABLES = ("signals_meta", "signals_market", "signals_watchlist", "signals_trades", "signals_equity")
-SELECTS = {
-    "market": "SELECT date, mode, window_open, n_breakouts, rules_version, stale_held FROM signals_market ORDER BY date",
-    "watchlist": "SELECT date, slug, ref_price FROM signals_watchlist ORDER BY date, slug",
-    "trades": ("SELECT trade_id, slug, entry_date, entry_px, stop0, exit_date, exit_px, reason, r_multiple, pnl, "
-               "status FROM signals_trades ORDER BY entry_date, trade_id"),
-    "equity": "SELECT date, equity, btc_equity, drawdown, open_trades FROM signals_equity ORDER BY date",
+COLUMNS = {
+    "market": ["date", "mode", "window_open", "n_breakouts", "rules_version", "stale_held"],
+    "watchlist": ["date", "slug", "ref_price"],
+    "trades": ["trade_id", "slug", "entry_date", "entry_px", "stop0", "exit_date", "exit_px", "reason", "r_multiple",
+               "pnl", "status"],
+    "equity": ["date", "equity", "btc_equity", "drawdown", "open_trades"],
 }
+ORDER = {"market": "date", "watchlist": "date, slug", "trades": "entry_date, trade_id", "equity": "date"}
+SELECTS = {name: f"SELECT {', '.join(c)} FROM signals_{name} ORDER BY {ORDER[name]}" for name, c in COLUMNS.items()}
 DATES = {"date", "entry_date", "exit_date"}
 
 
@@ -92,8 +94,7 @@ def read_record(engine) -> Record:
             if have[f"signals_{name}"]:
                 frames[name] = _frame(c, sql)
             else:
-                cols = sql.split("SELECT ")[1].split(" FROM")[0].split(", ")
-                frames[name] = pd.DataFrame(columns=cols)
+                frames[name] = pd.DataFrame(columns=COLUMNS[name])
     return Record(live, **frames)
 
 
@@ -305,7 +306,9 @@ def render(s: dict, band: dict, label: str, research_note: str | None = None) ->
           f"{_pct(wr['share_zero'], False)} of them flat in cash). Drift is flagged when the week's return is outside its "
           f"5th–95th percentile, when the 4-week drawdown is below its 5th percentile, or, after {MIN_TRADES} closed "
           "trades, when the hit rate or average R is outside the 90% interval around the research numbers "
-          "(normal approximation: p0 ± 1.645·√(p0(1−p0)/n), mu0 ± 1.645·sd0/√n). See "
+          "(normal approximation: p0 ± 1.645·√(p0(1−p0)/n), mu0 ± 1.645·sd0/√n). By chance alone the return test "
+          "flags about 1 week in 10 and the drawdown test up to 1 in 20, so expect a flag roughly every 6–8 weeks "
+          "with nothing wrong; the hit-rate and R tests are re-run every week, so a single flag is weak evidence. See "
           "`reports/signals/live/expected_band.json` for how the band was built.", "",
           "This report changes nothing. The frozen rules change only through a PR the owner merges."]
     return "\n".join(L) + "\n"

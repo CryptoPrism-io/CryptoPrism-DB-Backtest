@@ -256,6 +256,25 @@ def test_window_for_the_rolled_seal():
     assert rr.window_for(D("2027-02-28")).test_years[-1] == 2026  # two months of 2027 are not a test year
 
 
+def test_rolled_bar_compares_book_and_btc_over_the_same_dates():
+    # a February run: the seal's year has two months, so it is not a test year and the book stops on 31 Dec
+    w = rr.window_for(D("2027-02-28"))
+    assert w.end == D("2027-02-28") and w.test_years[-1] == 2026
+    assert rr.tested_end(w) == D("2026-12-31")
+    idx = pd.date_range("2017-12-01", w.end)
+    close = pd.DataFrame({"bitcoin": np.linspace(10000, 50000, len(idx))}, index=idx)
+    inp = type("Inp", (), {"close_c": close})()
+    cfg = Config("A", "B", 3.0, 50.0, "long")
+    run = pd.DataFrame({"ret": 0.001, "turnover": 0.0}, index=idx)
+    book = research.chain({y: cfg for y in w.test_years}, {cfg.name: run})
+    btc = research.btc_equity(inp, w.test_years[0], rr.tested_end(w))
+    assert btc.index.min() == book.index.min() == D("2018-01-01")
+    assert btc.index.max() == book.index.max() == D("2026-12-31")
+    assert len(btc) == len(book)
+    # a window that ends inside its last test year is cut at the seal
+    assert rr.tested_end(rr.window_for(D("2026-06-30"))) == D("2026-06-30")
+
+
 def test_first_monday():
     assert rr.is_first_monday("2026-12-07") and rr.is_first_monday("2027-02-01")
     assert not rr.is_first_monday("2026-12-14") and not rr.is_first_monday("2026-12-06")
@@ -365,7 +384,16 @@ def test_rerun_writes_only_its_evidence(tmp_path, monkeypatch):
     w = research.Window(D("2023-01-01"), seal, (2024,))
     frozen = Config("A", "B", 3.0, 50.0, "long")
     cfgs = [frozen, Config("C", "B", 2.0, None, "long")]
+    btc_calls = []
+    real_btc = research.btc_equity
+
+    def spy_btc(inp_, start, end):
+        btc_calls.append((start, end))
+        return real_btc(inp_, start, end)
+
+    monkeypatch.setattr(research, "btc_equity", spy_btc)
     s, grid = rr.rerun(inp, feat, w, frozen, configs=cfgs, seeds=range(2))
+    assert btc_calls == [(2024, rr.tested_end(w))]
     assert written == []  # rerun itself writes nothing
     assert s["window"]["end"] == "2024-05-31" and s["candidate"] in {c.name for c in cfgs}
     assert set(grid["period"]) >= {"2023-2024", "2023-2023", "2024-2024"}
