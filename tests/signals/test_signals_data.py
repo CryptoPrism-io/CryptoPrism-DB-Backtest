@@ -19,10 +19,13 @@ def _grades(slugs, dates):
 @pytest.fixture
 def sources(tmp_path, monkeypatch):
     """Tiny ohlcv files and grades spanning the seal; the panel file is a stand-in for daily_grades."""
-    dates = pd.date_range(SEAL_DATE - pd.Timedelta(days=40), SEAL_DATE + pd.Timedelta(days=20))
+    dates = pd.date_range("2025-10-21", "2025-12-20")
     data_dir = tmp_path / "prism"
     data_dir.mkdir()
-    ohlcv = pd.concat([_ohlcv(s, dates, np.linspace(1, 2, len(dates))) for s in ("aa", "bb")])
+    spiky = np.linspace(1, 2, len(dates))
+    # spike on the last two sealed days that reverts only after the seal
+    spiky[dates.get_indexer([pd.Timestamp("2025-11-29"), SEAL_DATE])] *= 50
+    ohlcv = pd.concat([_ohlcv("aa", dates, np.linspace(1, 2, len(dates))), _ohlcv("bb", dates, spiky)])
     ohlcv.to_parquet(data_dir / "ohlcv_2025.parquet")
     panel = tmp_path / "panel.parquet"
     pd.DataFrame({"x": [1]}).to_parquet(panel)
@@ -43,13 +46,25 @@ def test_sealed_load_ends_at_seal_date(sources):
         sources["cache_dir"] / "close.parquet").index.max() > SEAL_DATE
 
 
+def test_sealed_load_after_unsealed_is_unchanged(sources):
+    before = load(**sources)
+    unsealed = load(unseal=True, **sources)
+    after = load(**sources)
+    assert after.close_c.index.max() == SEAL_DATE
+    for name in ("open_c", "high_c", "low_c", "close_c"):
+        pd.testing.assert_frame_equal(getattr(before, name), getattr(after, name), check_freq=False)
+    # the sealed load cannot see the revert, so it keeps the spike; the unsealed load cleans it
+    assert after.close_c.loc[SEAL_DATE, "bb"] == after.close.loc[SEAL_DATE, "bb"]
+    assert unsealed.close_c.loc[SEAL_DATE, "bb"] < unsealed.close.loc[SEAL_DATE, "bb"] / 10
+
+
 def test_reading_past_seal_raises_without_unseal():
-    idx = pd.date_range(SEAL_DATE - pd.Timedelta(days=2), periods=3)
+    idx = pd.date_range("2025-11-28", periods=3)
     assert_sealed(pd.DataFrame({"a": [1, 2, 3]}, index=idx))
     with pytest.raises(ValueError):
         assert_sealed(pd.DataFrame({"a": [1, 2, 3, 4]}, index=pd.date_range(idx[0], periods=4)))
     with pytest.raises(ValueError):
-        assert_sealed(pd.DataFrame({"date": [SEAL_DATE + pd.Timedelta(days=1)], "grade": [1.0]}))
+        assert_sealed(pd.DataFrame({"date": [pd.Timestamp("2025-12-01")], "grade": [1.0]}))
 
 
 def test_unseal_writes_log(sources):
@@ -133,3 +148,35 @@ def test_bad_price_day_cleaned_across_ohlc():
     assert np.isnan(inputs.close.loc[dates[10], "a"]) and np.isnan(inputs.close_c.loc[dates[10], "a"])
     assert inputs.raw_jump.loc[day, "a"] and inputs.raw_jump.loc[dates[26], "a"]
     assert inputs.raw_jump["a"].sum() == 2
+
+
+def _good_close_bar(day, **ohl):
+    dates = pd.date_range("2024-01-01", periods=30)
+    a = _ohlcv("a", dates, [1.0] * 30)
+    for col, v in ohl.items():
+        a.loc[a["date"] == dates[day], col] = v
+    return dates, seal(build_full(a, _grades(["a"], dates)), None)
+
+
+def test_bad_high_on_good_close_day_is_clipped():
+    dates, inputs = _good_close_bar(25, high=40.0)
+    d = dates[25]
+    assert inputs.high.loc[d, "a"] == 40.0
+    assert inputs.high_c.loc[d, "a"] == 1.0 and inputs.low_c.loc[d, "a"] == 1.0
+    assert inputs.close_c.loc[d, "a"] == 1.0
+    assert inputs.high_c.loc[dates[24], "a"] == pytest.approx(1.1)
+
+
+def test_bad_low_on_good_close_day_is_clipped():
+    dates, inputs = _good_close_bar(25, low=0.01, open=1.05)
+    d = dates[25]
+    assert inputs.low_c.loc[d, "a"] == 1.0 and inputs.high_c.loc[d, "a"] == 1.05
+    assert inputs.open_c.loc[d, "a"] == 1.05
+
+
+def test_bad_open_on_good_close_day_becomes_close():
+    dates, inputs = _good_close_bar(25, open=0.05)
+    d = dates[25]
+    assert inputs.open_c.loc[d, "a"] == 1.0
+    assert inputs.low_c.loc[d, "a"] == pytest.approx(0.9)  # high and low were in range, so kept
+    assert inputs.high_c.loc[d, "a"] == pytest.approx(1.1)

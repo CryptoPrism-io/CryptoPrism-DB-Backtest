@@ -66,13 +66,22 @@ def raw_jump(close: pd.DataFrame) -> pd.DataFrame:
 
 
 def cleaned(raw: dict) -> dict:
-    """Clean close with the portfolio filter; on a replaced day the bar is flat at the cleaned close."""
+    """Cleaned OHLC for fills and P&L.
+
+    Close: the portfolio filter; on a replaced day the bar is flat at the cleaned close.
+    Then, against the previous cleaned close (same-day and earlier data only): an open out of the
+    0.1x..10x range becomes the cleaned close, and a high or low out of that range sets the day's
+    high/low to the max/min of the cleaned open and close.
+    """
     close_c, _ = clean_prices(raw["close"])
     replaced = raw["close"].notna() & (close_c != raw["close"])
-    out = {"close_c": close_c}
-    for c in ("open", "high", "low"):
-        out[f"{c}_c"] = raw[c].mask(replaced, close_c)
-    return out
+    o, h, l = (raw[c].mask(replaced, close_c) for c in ("open", "high", "low"))
+    prev = close_c.ffill().shift(1)
+    o = o.mask((o > JUMP_UP * prev) | (o < JUMP_DOWN * prev), close_c)
+    bad_hl = (raw["high"] > JUMP_UP * prev) | (raw["low"] < JUMP_DOWN * prev)
+    h = h.mask(bad_hl, np.fmax(o, close_c))
+    l = l.mask(bad_hl, np.fmin(o, close_c))
+    return {"open_c": o, "high_c": h, "low_c": l, "close_c": close_c}
 
 
 def dollar_volume(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
