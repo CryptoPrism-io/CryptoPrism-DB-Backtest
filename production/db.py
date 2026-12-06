@@ -23,6 +23,8 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 OHLCV_TABLE = '"1K_coins_ohlcv"'
 UTC_DAY = "(timestamp AT TIME ZONE 'UTC')::date"
 UTC_SESSION = {"options": "-c timezone=UTC"}
+# The weekly loop's sessions: Postgres itself refuses any write in them.
+READ_ONLY_SESSION = {"options": "-c timezone=UTC -c default_transaction_read_only=on"}
 
 # Write order; signals_trades is 4th. (table, Outputs field, columns, primary key, date column replaced)
 TABLES = [
@@ -39,8 +41,9 @@ DATE_COLUMNS = {"date", "entry_date", "exit_date"}
 LIVE_WINDOW = {"signals_trades", "signals_equity"}
 
 
-def engine_from_env() -> Engine:
-    """dbcp from DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, over SSL."""
+def engine_from_env(read_only: bool = False) -> Engine:
+    """dbcp from DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, over SSL. read_only: every
+    transaction is read-only (default_transaction_read_only), so Postgres rejects writes."""
     need = ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME"]
     missing = [k for k in need if not os.getenv(k)]
     if missing:
@@ -48,12 +51,13 @@ def engine_from_env() -> Engine:
     url = URL.create("postgresql+psycopg2", username=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
                      host=os.environ["DB_HOST"], port=int(os.getenv("DB_PORT") or 5432),
                      database=os.environ["DB_NAME"])
-    return create_engine(url, connect_args={"sslmode": "require", "connect_timeout": 30, **UTC_SESSION},
+    session = READ_ONLY_SESSION if read_only else UTC_SESSION
+    return create_engine(url, connect_args={"sslmode": "require", "connect_timeout": 30, **session},
                          pool_pre_ping=True)
 
 
-def engine_from_url(url: str) -> Engine:
-    return create_engine(url, connect_args=UTC_SESSION)
+def engine_from_url(url: str, read_only: bool = False) -> Engine:
+    return create_engine(url, connect_args=READ_ONLY_SESSION if read_only else UTC_SESSION)
 
 
 def apply_schema(engine: Engine) -> None:
