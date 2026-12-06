@@ -1,0 +1,1313 @@
+{
+  "seal": "2025-11-30",
+  "best": "A-B-k3-f50-L-rvolsurge",
+  "rows": {
+    "A-B-k3-f50-L": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.13689804710848041,
+              "random_median_sharpe": 0.3757153746216957,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.9593296095700875,
+              "random_median_sharpe": -0.3657072038928155,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 2.7554798092962245,
+              "random_median_sharpe": 1.8368235928831278,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.7118348027381574,
+              "random_median_sharpe": 1.4539316873937693,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.299220409260212,
+              "random_median_sharpe": 1.4248507699265849,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.7176558502464749,
+              "random_median_sharpe": 1.0047446843400163,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.0280064087253258,
+              "random_median_sharpe": -0.6272229345313527,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8575208047530423
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.2369945861433749,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.31106238739912784,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 6,
+      "picks": {
+        "2018": "A-B-k3-f50-L",
+        "2019": "A-B-k3-f50-L",
+        "2020": "A-B-k3-f50-L",
+        "2021": "A-B-k3-f50-L",
+        "2022": "A-B-k3-f50-L",
+        "2023": "A-B-k3-f50-L",
+        "2024": "A-B-k3-f50-L",
+        "2025": "A-B-k3-f50-L"
+      },
+      "metrics": {
+        "cagr": 0.2761997396607416,
+        "vol": 0.21596747667434532,
+        "sharpe": 1.2369945861433749,
+        "sortino": 1.9404580784799244,
+        "max_dd": -0.31106238739912784,
+        "calmar": 0.887923936963637,
+        "worst_week": -0.09604928419620695,
+        "longest_underwater_days": 883,
+        "turnover": 50.23830766933901
+      },
+      "random_whole": null
+    },
+    "A-B-k3-f50-L-rrs126": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": -0.10393867455156755,
+              "random_median_sharpe": 0.22936040912928785,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.9098508501153751,
+              "random_median_sharpe": -0.288993883115855,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 2.851814418860007,
+              "random_median_sharpe": 1.9010823318924701,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.427906333430309,
+              "random_median_sharpe": 1.2634718246752894,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.0010142030450035,
+              "random_median_sharpe": 1.4809856641234151,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.505001036752547,
+              "random_median_sharpe": 0.9837825665283841,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.061022334787285,
+              "random_median_sharpe": -0.5907413205213374,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8676521963273967
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.131276260306067,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.3094207641789197,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 4,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rrs126",
+        "2019": "A-B-k3-f50-L-rrs126",
+        "2020": "A-B-k3-f50-L-rrs126",
+        "2021": "A-B-k3-f50-L-rrs126",
+        "2022": "A-B-k3-f50-L-rrs126",
+        "2023": "A-B-k3-f50-L-rrs126",
+        "2024": "A-B-k3-f50-L-rrs126",
+        "2025": "A-B-k3-f50-L-rrs126"
+      },
+      "metrics": {
+        "cagr": 0.24714659738635159,
+        "vol": 0.2157915494136307,
+        "sharpe": 1.131276260306067,
+        "sortino": 1.73397349961494,
+        "max_dd": -0.3094207641789197,
+        "calmar": 0.7987395352803193,
+        "worst_week": -0.11408227164231066,
+        "longest_underwater_days": 901,
+        "turnover": 51.30024043517601
+      },
+      "random_whole": null
+    },
+    "A-B-k3-f50-L-rbo_atr": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.1347035787167907,
+              "random_median_sharpe": 0.39272227889242906,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.8847039634100194,
+              "random_median_sharpe": -0.2920890112209261,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 3.0379558269456908,
+              "random_median_sharpe": 1.910087679162514,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 1.5647285271765001,
+              "random_median_sharpe": 1.3527222806462653,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.161057666588418,
+              "random_median_sharpe": 1.4370521416424267,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.6671497646051492,
+              "random_median_sharpe": 0.9178647698948618,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.128982738450563,
+              "random_median_sharpe": -0.6340329853004594,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8561530061734999
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 0.9951287440035327,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.3160763127372517,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 4,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rbo_atr",
+        "2019": "A-B-k3-f50-L-rbo_atr",
+        "2020": "A-B-k3-f50-L-rbo_atr",
+        "2021": "A-B-k3-f50-L-rbo_atr",
+        "2022": "A-B-k3-f50-L-rbo_atr",
+        "2023": "A-B-k3-f50-L-rbo_atr",
+        "2024": "A-B-k3-f50-L-rbo_atr",
+        "2025": "A-B-k3-f50-L-rbo_atr"
+      },
+      "metrics": {
+        "cagr": 0.19831704500510394,
+        "vol": 0.2025152141174545,
+        "sharpe": 0.9951287440035327,
+        "sortino": 1.445968187691898,
+        "max_dd": -0.3160763127372517,
+        "calmar": 0.6274340626403131,
+        "worst_week": -0.10170784694311275,
+        "longest_underwater_days": 901,
+        "turnover": 51.18608427932212
+      },
+      "random_whole": null
+    },
+    "A-B-k3-f50-L-rgrade": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.0647781311086443,
+              "random_median_sharpe": 0.34020327845232845,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.9981995925536487,
+              "random_median_sharpe": -0.39982203543479544,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 2.9809040875951824,
+              "random_median_sharpe": 1.9403092909004922,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.1236884710895354,
+              "random_median_sharpe": 1.343570272168151,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 1.8636561630796558,
+              "random_median_sharpe": 1.4375981456492528,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.6715721776669628,
+              "random_median_sharpe": 0.9021896977617582,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.0033672184347369,
+              "random_median_sharpe": -0.6068554932911744,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8329687130259879
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.0825519329887523,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.3092947150098141,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 4,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rgrade",
+        "2019": "A-B-k3-f50-L-rgrade",
+        "2020": "A-B-k3-f50-L-rgrade",
+        "2021": "A-B-k3-f50-L-rgrade",
+        "2022": "A-B-k3-f50-L-rgrade",
+        "2023": "A-B-k3-f50-L-rgrade",
+        "2024": "A-B-k3-f50-L-rgrade",
+        "2025": "A-B-k3-f50-L-rgrade"
+      },
+      "metrics": {
+        "cagr": 0.2368869212598519,
+        "vol": 0.2184051220360844,
+        "sharpe": 1.0825519329887523,
+        "sortino": 1.6520986333532481,
+        "max_dd": -0.3092947150098141,
+        "calmar": 0.7658938538679374,
+        "worst_week": -0.09829808288399533,
+        "longest_underwater_days": 937,
+        "turnover": 52.597202172099045
+      },
+      "random_whole": null
+    },
+    "A-B-k3-f50-L-rvolsurge": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.1368980471084859,
+              "random_median_sharpe": 0.35716690903942633,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -1.0443347327873342,
+              "random_median_sharpe": -0.3105282819405154,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 3.045280753828138,
+              "random_median_sharpe": 1.8225021407655897,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.6378697254597117,
+              "random_median_sharpe": 1.3835224355483802,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.3053168699527284,
+              "random_median_sharpe": 1.4655595389169362,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.5947504131058723,
+              "random_median_sharpe": 0.9821340100296336,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.0367129589174409,
+              "random_median_sharpe": -0.6557311675562711,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8573995433447614
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.2457002037786327,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.31433063739248257,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 5,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rvolsurge",
+        "2019": "A-B-k3-f50-L-rvolsurge",
+        "2020": "A-B-k3-f50-L-rvolsurge",
+        "2021": "A-B-k3-f50-L-rvolsurge",
+        "2022": "A-B-k3-f50-L-rvolsurge",
+        "2023": "A-B-k3-f50-L-rvolsurge",
+        "2024": "A-B-k3-f50-L-rvolsurge",
+        "2025": "A-B-k3-f50-L-rvolsurge"
+      },
+      "metrics": {
+        "cagr": 0.28094714529113163,
+        "vol": 0.21775240943465632,
+        "sharpe": 1.2457002037786327,
+        "sortino": 1.9544387956183067,
+        "max_dd": -0.31433063739248257,
+        "calmar": 0.8937949785032653,
+        "worst_week": -0.09848959199613028,
+        "longest_underwater_days": 880,
+        "turnover": 50.30403859097527
+      },
+      "random_whole": null
+    },
+    "A-B-k3-f50-L-rcombo": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.13689804710848702,
+              "random_median_sharpe": 0.3757153746216957,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.8204868947021084,
+              "random_median_sharpe": -0.3657072038928155,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 3.009893469676479,
+              "random_median_sharpe": 1.8970740165003843,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.3770599143114834,
+              "random_median_sharpe": 1.3335426405604889,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.246956852430251,
+              "random_median_sharpe": 1.4043984942502752,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.48099006487755047,
+              "random_median_sharpe": 1.0540428264602189,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.1343053789496425,
+              "random_median_sharpe": -0.6631724221352118,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8601596022607646
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.1876286445905224,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.31183670750795134,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 5,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rcombo",
+        "2019": "A-B-k3-f50-L-rcombo",
+        "2020": "A-B-k3-f50-L-rcombo",
+        "2021": "A-B-k3-f50-L-rcombo",
+        "2022": "A-B-k3-f50-L-rcombo",
+        "2023": "A-B-k3-f50-L-rcombo",
+        "2024": "A-B-k3-f50-L-rcombo",
+        "2025": "A-B-k3-f50-L-rcombo"
+      },
+      "metrics": {
+        "cagr": 0.2646057029701676,
+        "vol": 0.21756075610406392,
+        "sharpe": 1.1876286445905224,
+        "sortino": 1.8456211382642607,
+        "max_dd": -0.31183670750795134,
+        "calmar": 0.8485393047045964,
+        "worst_week": -0.09976194953474382,
+        "longest_underwater_days": 877,
+        "turnover": 51.013454233879656
+      },
+      "random_whole": null
+    },
+    "walk-forward choice among (1)-(5)": {
+      "bar": {
+        "test1": {
+          "pass": false,
+          "years_passed": [
+            2020,
+            2021,
+            2023
+          ],
+          "n_years": 3,
+          "need": 6,
+          "detail": {
+            "2018": {
+              "book_sharpe": 0.0647781311086443,
+              "random_median_sharpe": 0.34020327845232845,
+              "pass": false
+            },
+            "2019": {
+              "book_sharpe": -0.9981995925536487,
+              "random_median_sharpe": -0.39982203543479544,
+              "pass": false
+            },
+            "2020": {
+              "book_sharpe": 3.045280753828138,
+              "random_median_sharpe": 1.8225021407655897,
+              "pass": true
+            },
+            "2021": {
+              "book_sharpe": 2.6378697254597117,
+              "random_median_sharpe": 1.3835224355483802,
+              "pass": true
+            },
+            "2022": {
+              "book_sharpe": null,
+              "random_median_sharpe": null,
+              "pass": false
+            },
+            "2023": {
+              "book_sharpe": 2.3053168699527284,
+              "random_median_sharpe": 1.4655595389169362,
+              "pass": true
+            },
+            "2024": {
+              "book_sharpe": 0.5947504131058723,
+              "random_median_sharpe": 0.9821340100296336,
+              "pass": false
+            },
+            "2025": {
+              "book_sharpe": -1.0367129589174409,
+              "random_median_sharpe": -0.6557311675562711,
+              "pass": false
+            }
+          },
+          "whole_period_random_median_sharpe": 0.8531361823200236
+        },
+        "test2": {
+          "pass": true,
+          "book_sharpe": 1.236375425111389,
+          "btc_sharpe": 0.6894431152453124
+        },
+        "test3": {
+          "pass": true,
+          "book_max_dd": -0.31433063739248257,
+          "btc_max_dd": -0.8153271155919439
+        },
+        "verdict": "no"
+      },
+      "years_vs_shuffle": 5,
+      "picks": {
+        "2018": "A-B-k3-f50-L-rgrade",
+        "2019": "A-B-k3-f50-L-rgrade",
+        "2020": "A-B-k3-f50-L-rvolsurge",
+        "2021": "A-B-k3-f50-L-rvolsurge",
+        "2022": "A-B-k3-f50-L-rvolsurge",
+        "2023": "A-B-k3-f50-L-rvolsurge",
+        "2024": "A-B-k3-f50-L-rvolsurge",
+        "2025": "A-B-k3-f50-L-rvolsurge"
+      },
+      "metrics": {
+        "cagr": 0.2794052557243014,
+        "vol": 0.21856427809698192,
+        "sharpe": 1.236375425111389,
+        "sortino": 1.939275607003278,
+        "max_dd": -0.31433063739248257,
+        "calmar": 0.8888896673963974,
+        "worst_week": -0.09848959199613028,
+        "longest_underwater_days": 881,
+        "turnover": 50.78185844748128
+      },
+      "random_whole": null
+    }
+  },
+  "shuffle_median": {
+    "2018": -0.007221948150167884,
+    "2019": -0.974764763074111,
+    "2020": 2.841833324650358,
+    "2021": 2.2892444369688665,
+    "2022": null,
+    "2023": 2.22333692803968,
+    "2024": 0.6016589818574106,
+    "2025": -1.1284635324887209
+  },
+  "shuffle_whole": 1.0852837621759401,
+  "crowding": {
+    "A-B-k3-f50-L": {
+      "entry_days": 287,
+      "choice_days": 46,
+      "full_days_with_candidates": 306,
+      "candidates_on_entry_days": 712,
+      "opened": 456
+    },
+    "A-B-k3-f50-L-rrs126": {
+      "entry_days": 285,
+      "choice_days": 44,
+      "full_days_with_candidates": 308,
+      "candidates_on_entry_days": 718,
+      "opened": 458
+    },
+    "A-B-k3-f50-L-rbo_atr": {
+      "entry_days": 283,
+      "choice_days": 45,
+      "full_days_with_candidates": 308,
+      "candidates_on_entry_days": 707,
+      "opened": 456
+    },
+    "A-B-k3-f50-L-rgrade": {
+      "entry_days": 288,
+      "choice_days": 50,
+      "full_days_with_candidates": 307,
+      "candidates_on_entry_days": 717,
+      "opened": 458
+    },
+    "A-B-k3-f50-L-rvolsurge": {
+      "entry_days": 284,
+      "choice_days": 43,
+      "full_days_with_candidates": 309,
+      "candidates_on_entry_days": 705,
+      "opened": 454
+    },
+    "A-B-k3-f50-L-rcombo": {
+      "entry_days": 286,
+      "choice_days": 46,
+      "full_days_with_candidates": 309,
+      "candidates_on_entry_days": 710,
+      "opened": 457
+    }
+  },
+  "btc": {
+    "cagr": 0.2637412163970616,
+    "vol": 0.6480143783974102,
+    "sharpe": 0.6894431152453124,
+    "sortino": 0.9975957561228729,
+    "max_dd": -0.8153271155919439,
+    "calmar": 0.3234790200808913,
+    "worst_week": -0.45248179569439784,
+    "longest_underwater_days": 1045,
+    "turnover": 0.0
+  },
+  "robust": [
+    {
+      "key": "base",
+      "label": "as tested",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 1.2457002037786327,
+      "max_dd": -0.31433063739248257,
+      "cagr": 0.28094714529113163,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.8573995433447614,
+      "years_passed": [
+        2020,
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.1368980471084859,
+          "random_median": 0.35716690903942633
+        },
+        "2019": {
+          "book": -1.0443347327873342,
+          "random_median": -0.3105282819405154
+        },
+        "2020": {
+          "book": 3.045280753828138,
+          "random_median": 1.8225021407655897
+        },
+        "2021": {
+          "book": 2.6378697254597117,
+          "random_median": 1.3835224355483802
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.3053168699527284,
+          "random_median": 1.4655595389169362
+        },
+        "2024": {
+          "book": 0.5947504131058723,
+          "random_median": 0.9821340100296336
+        },
+        "2025": {
+          "book": -1.0367129589174409,
+          "random_median": -0.6557311675562711
+        }
+      }
+    },
+    {
+      "key": "k2",
+      "label": "trail k = 2",
+      "config": "A-B-k2-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 0.8311725501031196,
+      "max_dd": -0.45388768952052616,
+      "cagr": 0.18531795790803463,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.7278254857237179,
+      "years_passed": [
+        2020,
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": -0.26458449624620206,
+          "random_median": 0.3673749911048836
+        },
+        "2019": {
+          "book": -0.5987573545854987,
+          "random_median": -0.5798527550271693
+        },
+        "2020": {
+          "book": 2.555646313428344,
+          "random_median": 2.0346944475024653
+        },
+        "2021": {
+          "book": 1.7709118509708033,
+          "random_median": 1.4635111159042682
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 1.990675896441384,
+          "random_median": 1.1330084267111742
+        },
+        "2024": {
+          "book": 0.15029274026447717,
+          "random_median": 0.7266027651590434
+        },
+        "2025": {
+          "book": -1.4226397551280179,
+          "random_median": -1.1285189564177966
+        }
+      }
+    },
+    {
+      "key": "k4",
+      "label": "trail k = 4",
+      "config": "A-B-k4-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 5,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 1.2586206870751286,
+      "max_dd": -0.2621651110122416,
+      "cagr": 0.2524385950540897,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.8201699411171994,
+      "years_passed": [
+        2018,
+        2020,
+        2021,
+        2023,
+        2024
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.2814849649707804,
+          "random_median": 0.22847675163298342
+        },
+        "2019": {
+          "book": -0.9433246144387811,
+          "random_median": -0.28992281963522537
+        },
+        "2020": {
+          "book": 3.0764021305672733,
+          "random_median": 1.5417863956701718
+        },
+        "2021": {
+          "book": 2.4235982490022345,
+          "random_median": 1.5504990351028476
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.002210529920932,
+          "random_median": 1.521170494827099
+        },
+        "2024": {
+          "book": 0.8772691940701953,
+          "random_median": 0.5708654683762453
+        },
+        "2025": {
+          "book": -0.6434292633092848,
+          "random_median": -0.42290417195665164
+        }
+      }
+    },
+    {
+      "key": "cost2",
+      "label": "costs doubled (0.4% per side)",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 1.187187287858885,
+      "max_dd": -0.32450810514291806,
+      "cagr": 0.26526510363050537,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.772385529508136,
+      "years_passed": [
+        2020,
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.12782417828852616,
+          "random_median": 0.34709981847089955
+        },
+        "2019": {
+          "book": -1.1118365934851628,
+          "random_median": -0.3932359691721399
+        },
+        "2020": {
+          "book": 2.968499807935128,
+          "random_median": 1.712905161751448
+        },
+        "2021": {
+          "book": 2.5855254423375307,
+          "random_median": 1.2946149241444007
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.240099360115676,
+          "random_median": 1.375905985872377
+        },
+        "2024": {
+          "book": 0.4943928796811279,
+          "random_median": 0.8253448912280081
+        },
+        "2025": {
+          "book": -1.1108976704996532,
+          "random_median": -0.7551384762484589
+        }
+      }
+    },
+    {
+      "key": "slots5",
+      "label": "book size 5 slots",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 4,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 1.3984282157146035,
+      "max_dd": -0.2099953896972897,
+      "cagr": 0.22345101352153351,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.5725873751616379,
+      "years_passed": [
+        2020,
+        2021,
+        2023,
+        2024
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.04184360049536987,
+          "random_median": 0.43757955346513616
+        },
+        "2019": {
+          "book": -0.9937531718914796,
+          "random_median": -0.2952693150161363
+        },
+        "2020": {
+          "book": 3.45336401263726,
+          "random_median": 1.531623122872117
+        },
+        "2021": {
+          "book": 2.615862973587942,
+          "random_median": 0.9442371730404313
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.493321734845239,
+          "random_median": 0.9663259622764451
+        },
+        "2024": {
+          "book": 0.7990522669622507,
+          "random_median": 0.2390434323933487
+        },
+        "2025": {
+          "book": -0.6971824407136147,
+          "random_median": -0.41442140325764343
+        }
+      }
+    },
+    {
+      "key": "slots15",
+      "label": "book size 15 slots",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 1.2448182548320432,
+      "max_dd": -0.34054441273300495,
+      "cagr": 0.3626700885175407,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.9470699749153166,
+      "years_passed": [
+        2020,
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.0872027803977265,
+          "random_median": 0.29707083602284157
+        },
+        "2019": {
+          "book": -0.803508862074072,
+          "random_median": -0.3475334423053028
+        },
+        "2020": {
+          "book": 2.6905581829020275,
+          "random_median": 1.8987784215889678
+        },
+        "2021": {
+          "book": 2.710635575842192,
+          "random_median": 1.6089982763312305
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.191824154248958,
+          "random_median": 1.698531531884032
+        },
+        "2024": {
+          "book": 1.1485092802287913,
+          "random_median": 1.3708513235006643
+        },
+        "2025": {
+          "book": -1.282167856366703,
+          "random_median": -0.9711994062669407
+        }
+      }
+    },
+    {
+      "key": "leave_out",
+      "label": "without the best year",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": 2020,
+      "years": [
+        2018,
+        2019,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 2,
+      "test1_need": 5,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 0.9209017127133817,
+      "max_dd": -0.3143306373924821,
+      "cagr": 0.16117002987111584,
+      "btc_sharpe": 0.42283492999608335,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.6807660692976484,
+      "years_passed": [
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.1368980471084859,
+          "random_median": 0.35716690903942633
+        },
+        "2019": {
+          "book": -1.0443347327873342,
+          "random_median": -0.3105282819405154
+        },
+        "2021": {
+          "book": 2.6378697254597117,
+          "random_median": 1.3835224355483802
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 2.3053168699527284,
+          "random_median": 1.4655595389169362
+        },
+        "2024": {
+          "book": 0.5947504131058723,
+          "random_median": 0.9821340100296336
+        },
+        "2025": {
+          "book": -1.0367129589174409,
+          "random_median": -0.6557311675562711
+        }
+      }
+    },
+    {
+      "key": "top50",
+      "label": "universe top 50",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": false,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 0.5527450338994565,
+      "max_dd": -0.26481162049910334,
+      "cagr": 0.08557529891707372,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.6476901574032758,
+      "years_passed": [
+        2020,
+        2021,
+        2023
+      ],
+      "yearly": {
+        "2018": {
+          "book": -0.20419620571707256,
+          "random_median": 0.0005809934119023617
+        },
+        "2019": {
+          "book": -1.1625060723045328,
+          "random_median": -0.6271267953500913
+        },
+        "2020": {
+          "book": 1.6404325977884648,
+          "random_median": 1.452412813931387
+        },
+        "2021": {
+          "book": 1.276398608415193,
+          "random_median": 0.8566538922973068
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 1.5081178010483103,
+          "random_median": 1.3979109060038772
+        },
+        "2024": {
+          "book": 0.46624061829930025,
+          "random_median": 1.2148848736280264
+        },
+        "2025": {
+          "book": -1.0093653346963898,
+          "random_median": -0.6783388068181175
+        }
+      }
+    },
+    {
+      "key": "top150",
+      "label": "universe top 150",
+      "config": "A-B-k3-f50-L-rvolsurge",
+      "dropped_year": null,
+      "years": [
+        2018,
+        2019,
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025
+      ],
+      "test1_years": 3,
+      "test1_need": 6,
+      "test1": false,
+      "test2": true,
+      "test3": true,
+      "all_pass": false,
+      "sharpe": 0.9608679595278444,
+      "max_dd": -0.29587539868224666,
+      "cagr": 0.19661799452356377,
+      "btc_sharpe": 0.6894431152453124,
+      "btc_max_dd": -0.8153271155919439,
+      "random_median_sharpe": 0.849572925610328,
+      "years_passed": [
+        2020,
+        2023,
+        2024
+      ],
+      "yearly": {
+        "2018": {
+          "book": 0.06603185057149027,
+          "random_median": 0.28488907504193206
+        },
+        "2019": {
+          "book": -1.4381605479207862,
+          "random_median": -0.2965178441653954
+        },
+        "2020": {
+          "book": 3.0975479843991427,
+          "random_median": 1.9434131230305103
+        },
+        "2021": {
+          "book": 1.6536468415139665,
+          "random_median": 1.6671208899104308
+        },
+        "2022": {
+          "book": null,
+          "random_median": null
+        },
+        "2023": {
+          "book": 1.9452882462522574,
+          "random_median": 1.3062240984116062
+        },
+        "2024": {
+          "book": 0.7627307285221666,
+          "random_median": 0.6295076542342781
+        },
+        "2025": {
+          "book": -1.1918286808722747,
+          "random_median": -0.9548250017140474
+        }
+      }
+    }
+  ],
+  "runtime_main": 798.9907929897308,
+  "runtime_robust": 1024.6830668449402
+}

@@ -85,13 +85,16 @@ def train_period(year: int, w: Window = DEFAULT) -> str:
 
 
 def _cfg_cols(cfg: Config) -> dict:
-    return {"config": cfg.name, "regime": cfg.regime, "entry": cfg.entry, "k": cfg.k,
+    cols = {"config": cfg.name, "regime": cfg.regime, "entry": cfg.entry, "k": cfg.k,
             "risk_floor": np.nan if cfg.risk_floor is None else cfg.risk_floor, "book": cfg.book}
+    return cols if cfg.rank is None else {**cols, "rank": cfg.rank}
 
 
 def config_of(row) -> Config:
     floor = None if pd.isna(row["risk_floor"]) else float(row["risk_floor"])
-    return Config(row["regime"], row["entry"], float(row["k"]), floor, row["book"])
+    rank = row.get("rank")
+    rank = None if rank is None or pd.isna(rank) else str(rank)
+    return Config(row["regime"], row["entry"], float(row["k"]), floor, row["book"], rank)
 
 
 def period_rows(cfg: Config, funding: float, res: Result, w: Window = DEFAULT) -> list[dict]:
