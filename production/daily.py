@@ -147,11 +147,12 @@ def pick_as_of(ohlcv: pd.DataFrame, today: date, seen: pd.Series) -> pd.Timestam
     for d in candidates:
         prev = counts.index[counts.index < d]
         cov = coverage(counts, d)
-        lost = []
         if len(prev) and prev[-1] in univ.index:
             row = univ.loc[prev[-1]]
             lost = sorted(set(row.index[row.fillna(False).astype(bool)]) - have.get(d, set()))
-        if counts[d] >= MIN_COINS and not cov < MIN_COVERAGE and not lost:
+        else:  # fail closed: without the previous date's universe the day cannot be judged
+            lost = ["(no universe for the previous date)"]
+        if counts[d] >= MIN_COINS and cov >= MIN_COVERAGE and not lost:
             return d
         why.append(f"{d.date()}: {int(counts[d])} coins, coverage {cov:.3f}, top-100 missing {lost[:5]}")
         log.warning("OHLCV date %s is incomplete: %s", d.date(), why[-1])

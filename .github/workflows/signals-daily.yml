@@ -16,6 +16,9 @@ on:
 
 concurrency: signals-daily
 
+permissions:
+  contents: read
+
 jobs:
   signals:
     runs-on: ubuntu-latest
@@ -52,7 +55,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: signals-summary
-          path: |
-            signals_summary.txt
-            reports/signals/live/LIVE_START
+          path: signals_summary.txt
           if-no-files-found: warn

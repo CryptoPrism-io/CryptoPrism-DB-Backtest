@@ -11,14 +11,16 @@ if not os.getenv("PG_TEST_URL"):
 sa = pytest.importorskip("sqlalchemy", reason="sqlalchemy is in requirements.txt, not in .venv-prism")
 pytest.importorskip("psycopg2", reason="psycopg2-binary is in requirements.txt, not in .venv-prism")
 
-from production import daily, db  # noqa: E402
+from production import daily, db, run  # noqa: E402
+from production.state import StateError  # noqa: E402
 from production.daily import (EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, TRADE_COLUMNS,  # noqa: E402
                               WATCHLIST_COLUMNS, Outputs, pick_as_of)
 from tests.production.test_production_daily import AS_OF, HISTORY_DAYS, LIVE, market  # noqa: E402
 
 SCHEMA = "signals_test"
-TABLES = ["prism_scores", "signals_market", "signals_watchlist", "signals_trades", "signals_equity"]
-PKS = {"prism_scores": "date, slug", "signals_market": "date", "signals_watchlist": "date, slug",
+TABLES = ["prism_scores", "signals_market", "signals_watchlist", "signals_trades", "signals_equity",
+          "signals_meta"]
+PKS = {"signals_meta": "key", "prism_scores": "date, slug", "signals_market": "date", "signals_watchlist": "date, slug",
        "signals_trades": "trade_id", "signals_equity": "date"}
 D = pd.Timestamp
 
@@ -97,6 +99,7 @@ def test_schema_idempotent(fresh):
 def test_upsert_twice_same_state(fresh):
     out = outputs()
     counts = db.upsert(fresh, out)
+    assert state(fresh)["signals_meta"][["key", "value"]].values.tolist() == [["live_start", "2026-12-01"]]
     assert counts == {"prism_scores": 3, "signals_market": 1, "signals_watchlist": 1, "signals_trades": 2,
                       "signals_equity": 5}
     first = state(fresh)
@@ -212,3 +215,59 @@ def test_as_of_with_a_partial_last_day(engine, monkeypatch):
     expect = expect[expect["date"] >= start].sort_values(["slug", "date"], ignore_index=True)
     got = ohlcv[ohlcv["date"] <= AS_OF].sort_values(["slug", "date"], ignore_index=True)
     pd.testing.assert_frame_equal(got[list(expect.columns)], expect, check_dtype=False)
+
+
+def test_rewind_refused_rerun_allowed(fresh):
+    db.upsert(fresh, outputs(as_of="2026-12-06"))
+    before = state(fresh)
+    with pytest.raises(StateError, match="before the last written date 2026-12-06"):
+        db.upsert(fresh, outputs(as_of="2026-12-05"))
+    assert_same(state(fresh), before)
+    db.upsert(fresh, outputs(as_of="2026-12-06"))
+    assert_same(state(fresh), before)
+
+
+def test_live_window_delete_is_bounded_by_as_of(fresh):
+    db.upsert(fresh, outputs())
+    with fresh.begin() as c:  # a row after as_of (only reachable by hand) is left alone
+        c.exec_driver_sql("INSERT INTO signals_equity VALUES ('2026-12-09', 1, 1, 0, 0)")
+    db.upsert(fresh, outputs())
+    assert state(fresh)["signals_equity"]["date"].astype(str).iloc[-1] == "2026-12-09"
+
+
+def test_live_start_mismatch_and_missing_meta_refused(fresh):
+    db.upsert(fresh, outputs())
+    before = state(fresh)
+    with pytest.raises(StateError, match="differs from the stored live_start 2026-12-01"):
+        db.upsert(fresh, outputs(as_of="2026-12-06", live="2026-12-02"))
+    assert_same(state(fresh), before)
+    with fresh.begin() as c:
+        c.exec_driver_sql("DELETE FROM signals_meta")
+    with pytest.raises(StateError, match="no live_start but signals_equity has rows"):
+        db.upsert(fresh, outputs(as_of="2026-12-06"))
+
+
+def test_first_run_then_a_later_run_keep_live_start(fresh, monkeypatch):
+    monkeypatch.setattr(daily, "MIN_COINS", 50)  # the synthetic market has 108 coins
+    monkeypatch.setattr(run.db, "engine_from_env", lambda: fresh)
+    load_ohlcv(fresh, market())
+    assert run.main(["--as-of", "2024-06-20"]) == 0
+    assert run.main(["--as-of", "2024-06-30"]) == 0
+    s = state(fresh)
+    assert s["signals_meta"][["key", "value"]].values.tolist() == [["live_start", "2024-06-20"]]
+    eq = s["signals_equity"]
+    assert eq["date"].astype(str).tolist() == [str(d.date()) for d in pd.date_range("2024-06-20", AS_OF)]
+    assert eq["equity"].iloc[0] == 100.0
+    assert s["signals_market"]["date"].astype(str).tolist() == ["2024-06-20", "2024-06-30"]
+    assert sorted(s["prism_scores"]["date"].astype(str).unique()) == ["2024-06-20", "2024-06-30"]
+    entry = pd.to_datetime(s["signals_trades"]["entry_date"])
+    assert ((entry >= D("2024-06-20")) & (entry <= AS_OF)).all()
+    with fresh.connect() as c:  # the open trades of the last run equal its equity row
+        assert c.exec_driver_sql("SELECT COUNT(*) FROM signals_trades WHERE status = 'open'").scalar() == \
+            eq["open_trades"].iloc[-1]
+    # a rewind and a different --live-start are refused, writing nothing
+    assert run.main(["--as-of", "2024-06-25"]) == 1
+    assert run.main(["--as-of", "2024-06-30", "--live-start", "2024-06-21"]) == 1
+    assert_same(state(fresh), s)
+    assert run.main(["--as-of", "2024-06-30"]) == 0  # the same day again: identical
+    assert_same(state(fresh), s)

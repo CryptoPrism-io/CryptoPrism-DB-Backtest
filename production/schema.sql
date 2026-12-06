@@ -60,3 +60,9 @@ CREATE TABLE IF NOT EXISTS signals_equity (
     drawdown    double precision,
     open_trades integer          NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS signals_meta (
+    key        text        PRIMARY KEY,
+    value      text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);

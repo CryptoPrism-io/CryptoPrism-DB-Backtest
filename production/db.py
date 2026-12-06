@@ -15,6 +15,7 @@ from sqlalchemy.engine import URL, Engine
 
 from production.daily import (EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, TRADE_COLUMNS, WATCHLIST_COLUMNS,
                               Outputs)
+from production.state import State, resolve_live_start
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +48,8 @@ def engine_from_env() -> Engine:
     url = URL.create("postgresql+psycopg2", username=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
                      host=os.environ["DB_HOST"], port=int(os.getenv("DB_PORT") or 5432),
                      database=os.environ["DB_NAME"])
-    return create_engine(url, connect_args={"sslmode": "require", **UTC_SESSION}, pool_pre_ping=True)
+    return create_engine(url, connect_args={"sslmode": "require", "connect_timeout": 30, **UTC_SESSION},
+                         pool_pre_ping=True)
 
 
 def engine_from_url(url: str) -> Engine:
@@ -65,6 +67,27 @@ def _utc(day) -> datetime:
 
 def _days(s: pd.Series) -> pd.Series:
     return pd.to_datetime(s).dt.normalize()
+
+
+def read_state(conn) -> State:
+    """The record's state; tables that do not exist yet count as empty."""
+    exists = conn.execute(text(
+        "SELECT to_regclass('signals_meta') IS NOT NULL, to_regclass('signals_equity') IS NOT NULL, "
+        "to_regclass('signals_market') IS NOT NULL")).one()
+    live = has_equity = last = None
+    if exists[0]:
+        v = conn.execute(text("SELECT value FROM signals_meta WHERE key = 'live_start'")).scalar()
+        live = pd.Timestamp(v) if v else None
+    if exists[1]:
+        has_equity = conn.execute(text("SELECT EXISTS (SELECT 1 FROM signals_equity)")).scalar()
+    if exists[2]:
+        last = conn.execute(text("SELECT MAX(date) FROM signals_market")).scalar()
+    return State(live, bool(has_equity), pd.Timestamp(last) if last is not None else None)
+
+
+def read_record_state(engine: Engine) -> State:
+    with engine.connect() as c:
+        return read_state(c)
 
 
 def read_first_seen(engine: Engine) -> pd.Series:
@@ -125,20 +148,29 @@ def _log_revisions(c, equity: pd.DataFrame, live_start) -> None:
 
 
 def upsert(engine: Engine, outputs: Outputs, live_start=None) -> dict[str, int]:
-    """Write the five tables in one transaction: all or nothing. as_of is the market row's date;
-    live_start defaults to the first equity date (the simulator starts the book on it)."""
+    """Write the five tables, and on the first run signals_meta's live_start, in one transaction: all or
+    nothing. as_of is the market row's date; live_start defaults to the first equity date (the simulator
+    starts the book on it). The state rules (production.state) are checked again inside the transaction
+    and raise StateError before anything is written."""
     as_of = pd.Timestamp(outputs.market["date"].iloc[0]).date()
     if live_start is None:
         live_start = outputs.equity["date"].min()
     live_start = pd.Timestamp(live_start).date()
     counts = {}
     with engine.begin() as c:
+        c.execute(text("LOCK TABLE signals_meta IN EXCLUSIVE MODE"))
+        _, first_run = resolve_live_start(read_state(c), live_start, as_of)
+        if first_run:
+            c.execute(text("INSERT INTO signals_meta (key, value, updated_at) VALUES ('live_start', :v, now())"),
+                      {"v": live_start.isoformat()})
+            log.info("first run: stored live_start %s", live_start)
         _log_revisions(c, outputs.equity, live_start)
         for table, field, columns, pk, date_col in TABLES:
             df = getattr(outputs, field)
             if date_col is not None:
                 if table in LIVE_WINDOW:
-                    c.execute(text(f"DELETE FROM {table} WHERE {date_col} >= :d"), {"d": live_start})
+                    c.execute(text(f"DELETE FROM {table} WHERE {date_col} >= :d AND {date_col} <= :a"),
+                              {"d": live_start, "a": as_of})
                 else:
                     c.execute(text(f"DELETE FROM {table} WHERE {date_col} = :d"), {"d": as_of})
             rows = _records(df, columns)
