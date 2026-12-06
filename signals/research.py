@@ -422,6 +422,9 @@ def write_verdict(path: Path, s: dict) -> None:
     L += ["", "Every pick and the frozen config use rule B, so only B shows above. The best config for each "
               "entry rule, over 2014-01-01..2025-11-30 at 10% funding:", ""]
     L += _table(s["best_by_entry"])
+    L += ["", "Trades of those same best configs, 2014-01-01..2025-11-30, long and short apart. Win = net P&L above "
+              "zero. R = gross P&L over the initial risk. An ALL config's trades are counted under ALL.", ""]
+    L += _table(s["best_stats"])
     L += ["", "## Coins in the universe per year", "",
           "Before late 2017 there are fewer than 100 graded coins. So the early training years are thin.", ""]
     L += _table(s["coins"].reset_index())
@@ -460,6 +463,12 @@ def _summary_row(name: str, eq: pd.DataFrame) -> dict:
     m = metrics(eq)
     return {"book": name, "sharpe": _num(m["sharpe"]), "cagr": _pct(m["cagr"]), "vol": _pct(m["vol"]),
             "max_dd": _pct(m["max_dd"]), "end_value": f"{100 * float(np.prod(1 + eq['ret'])):.0f}"}
+
+
+def _fmt_stats(stats: pd.DataFrame) -> pd.DataFrame:
+    return stats.assign(win_rate=stats["win_rate"].map(_pct), avg_r=stats["avg_r"].map(_num),
+                        avg_hold_days=stats["avg_hold_days"].map(lambda x: f"{x:.1f}"),
+                        trades_per_year=stats["trades_per_year"].map(lambda x: f"{x:.1f}"))
 
 
 def _jsonable(o):
@@ -537,6 +546,13 @@ def main(out_dir: Path = OUT_DIR, configs: list[Config] | None = None, seeds=SEE
                      [["entry", "config", "sharpe", "cagr", "max_dd", "trades_per_year"]])
     best_by_entry = best_by_entry.assign(sharpe=best_by_entry["sharpe"].map(_num), cagr=best_by_entry["cagr"].map(_pct),
                                          max_dd=best_by_entry["max_dd"].map(_pct))
+    # trade stats of each entry type's best config, so every entry type has a win rate and average R
+    best_tr = pd.concat([runs[(c, RANK_FUNDING)].trades.assign(source=e, rule=e, config=c)
+                         for e, c in zip(best_by_entry["entry"], best_by_entry["config"])], ignore_index=True)
+    best_stats = entry_stats(best_tr, {e: span(START) for e in best_by_entry["entry"]})
+    best_stats = (best_stats.assign(config=best_stats["source"].map(dict(zip(best_by_entry["entry"], best_by_entry["config"]))),
+                                    _o=best_stats["source"].map({e: i for i, e in enumerate(best_by_entry["entry"])}))
+                  .sort_values(["_o", "side"]).drop(columns=["_o", "rule"]).rename(columns={"source": "entry"}))
     nan_cfg = grid[(grid["period"] == "2014-2025") & np.isclose(grid["funding"], RANK_FUNDING) & grid["sharpe"].isna()]
 
     shortfall = {y: {"avg": float(np.mean([r.shortfall_by_year[y] for r in randoms])),
@@ -560,7 +576,8 @@ def main(out_dir: Path = OUT_DIR, configs: list[Config] | None = None, seeds=SEE
     grid.to_csv(out / "grid.csv", index=False)
     year_table.to_csv(out / "year_table.csv", index=False)
     tr.to_csv(out / "trades.csv", index=False)
-    stats.to_csv(out / "entry_stats.csv", index=False)
+    pd.concat([stats, best_stats.rename(columns={"entry": "rule"}).assign(source="best_by_entry")],
+              ignore_index=True).to_csv(out / "entry_stats.csv", index=False)
     coins = coin_counts(inp)
     coins.to_csv(out / "coin_counts.csv")
     (out / "picks.json").write_text(json.dumps(_jsonable({
@@ -580,14 +597,14 @@ def main(out_dir: Path = OUT_DIR, configs: list[Config] | None = None, seeds=SEE
                             _summary_row("long-only selected", book_l.equity),
                             _summary_row("long+short selected", book_ls.equity),
                             _summary_row("bitcoin buy-and-hold", btc)]).drop_duplicates("book")
-    stats_fmt = stats.assign(win_rate=stats["win_rate"].map(_pct), avg_r=stats["avg_r"].map(_num),
-                             avg_hold_days=stats["avg_hold_days"].map(lambda x: f"{x:.1f}"),
-                             trades_per_year=stats["trades_per_year"].map(lambda x: f"{x:.1f}"))
+    stats_fmt = _fmt_stats(stats)
     write_verdict(out / "verdict.md", {
         "bar": result, "shorts": sh, "picks": picks, "picks_l": picks_l, "picks_ls": picks_ls,
         "shipped_label": label, "shortfall": shortfall, "summary": summary, "train_sharpe": train_sharpe,
         "funding": pd.DataFrame(fund_rows), "top": fmt(whole.head(10)), "bottom": fmt(whole.tail(10)),
         "n_configs": grid["config"].nunique(), "entry_stats": stats_fmt, "best_by_entry": best_by_entry, "coins": coins, "frozen": frozen,
+        "best_stats": _fmt_stats(best_stats)[["entry", "config", "side", "trades", "win_rate", "avg_r",
+                                              "avg_hold_days", "trades_per_year"]],
         "frozen_metrics": metrics(frozen_run.equity), "runtime": runtime, "uncapped": uncapped})
     print(f"verdict {result['verdict']}; shorts ship {sh['ship']}; frozen {frozen.name}; "
           f"grid {t_grid:.0f} s, total {runtime:.0f} s")

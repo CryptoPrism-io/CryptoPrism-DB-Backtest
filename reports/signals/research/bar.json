@@ -149,7 +149,7 @@
     "n_years": 4,
     "whole_period_random_median_sharpe": 0.6890540850999916
   },
-  "runtime_seconds": 275.3625600337982,
-  "grid_seconds": 119.90343499183655,
+  "runtime_seconds": 277.53393602371216,
+  "grid_seconds": 108.27236199378967,
   "configs_with_no_sharpe": []
 }

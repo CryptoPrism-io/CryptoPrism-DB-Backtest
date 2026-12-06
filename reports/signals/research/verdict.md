@@ -156,6 +156,17 @@ Every pick and the frozen config use rule B, so only B shows above. The best con
 | S | C-S-k3-f50-LS | 0.84 | 16.1% | -24.2% | 159 |
 | R | C-R-k3-f50-L | 0.67 | 7.8% | -23.4% | 83 |
 
+Trades of those same best configs, 2014-01-01..2025-11-30, long and short apart. Win = net P&L above zero. R = gross P&L over the initial risk. An ALL config's trades are counted under ALL.
+
+| entry | config | side | trades | win_rate | avg_r | avg_hold_days | trades_per_year |
+|---|---|---|---|---|---|---|---|
+| B | A-B-k3-f50-L | long | 586 | 43.2% | 0.77 | 17.6 | 49.1 |
+| ALL | C-ALL-k3-f50-L | long | 1391 | 35.9% | 0.23 | 9.7 | 116.7 |
+| P | C-P-k3-f50-L | long | 769 | 32.6% | 0.29 | 12.5 | 64.5 |
+| S | C-S-k3-f50-LS | long | 843 | 34.8% | 0.20 | 10.2 | 70.7 |
+| S | C-S-k3-f50-LS | short | 1049 | 38.9% | 0.09 | 15.5 | 88.0 |
+| R | C-R-k3-f50-L | long | 986 | 35.3% | 0.12 | 7.3 | 82.7 |
+
 ## Coins in the universe per year
 
 Before late 2017 there are fewer than 100 graded coins. So the early training years are thin.
@@ -197,4 +208,4 @@ It is the best with-cost Sharpe on 2014-01-01..2025-11-30 at 10% funding among l
 - Random books use 10% funding, the same as the selected book.
 - Trades still open on 2025-11-30 are marked at that close with no exit cost.
 
-Runtime: 275 s for the grid, picks, 200-seed controls and files.
+Runtime: 278 s for the grid, picks, 200-seed controls and files.
