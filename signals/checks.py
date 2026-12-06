@@ -317,10 +317,12 @@ def reading(by: dict, ent) -> list[str]:
               f"{f['trades_per_year']:.0f} and drops to Sharpe {_num(a['sharpe'])}, drawdown {_pct(a['max_dd'])}.",
               f"- Breakout entries score {_num(f['sharpe'])} and beat {beat:.0%} of the {len(r['seed_sharpes'])} random "
               f"books over the whole period, but only {f['test1_years']} of 8 single years.",
-              "- Reading: being invested only in a BTC bull regime and the exits do most of the work, and so does "
-              "*when* the book enters: the breakout fires rarely, so the book is often in cash. Which coin the "
-              f"breakout picks adds about {f['sharpe'] - r['sharpe']:.1f} Sharpe over 2018–2025, but that gain is not "
-              "steady from year to year."]
+              "- Reading: the BTC bull regime and the exits alone are not enough: filling every slot with them "
+              f"scores {_num(a['sharpe'])}, below BTC. The breakout signal does the work. Its timing (rare entries, "
+              f"cash otherwise) lifts the book to {_num(r['sharpe'])} even with random coins, and its coin choice adds "
+              f"about {f['sharpe'] - r['sharpe']:.1f} Sharpe more over 2018–2025, but that coin gain is not steady "
+              "from year to year. Part of the fill row's drop is cost: it trades about "
+              f"{a['trades_per_year'] / max(f['trades_per_year'], 1):.0f}x more."]
     return L
 
 

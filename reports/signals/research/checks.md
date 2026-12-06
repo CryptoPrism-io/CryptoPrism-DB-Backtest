@@ -43,7 +43,7 @@ Data sealed at 2025-11-30. Each check changes one setting. The walk-forward long
 - Random entries (same day and count as the real trades, random coin) score Sharpe 0.86 with drawdown -19.3%. That already beats bitcoin (0.69, -81.5%).
 - Filling every free slot with no signal trades 533 times a year instead of 58 and drops to Sharpe 0.25, drawdown -56.0%.
 - Breakout entries score 1.24 and beat 98% of the 200 random books over the whole period, but only 3 of 8 single years.
-- Reading: being invested only in a BTC bull regime and the exits do most of the work, and so does *when* the book enters: the breakout fires rarely, so the book is often in cash. Which coin the breakout picks adds about 0.4 Sharpe over 2018–2025, but that gain is not steady from year to year.
+- Reading: the BTC bull regime and the exits alone are not enough: filling every slot with them scores 0.25, below BTC. The breakout signal does the work. Its timing (rare entries, cash otherwise) lifts the book to 0.86 even with random coins, and its coin choice adds about 0.4 Sharpe more over 2018–2025, but that coin gain is not steady from year to year. Part of the fill row's drop is cost: it trades about 9x more.
 
 ## Notes
 
