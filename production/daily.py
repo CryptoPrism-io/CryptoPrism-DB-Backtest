@@ -17,6 +17,7 @@ a fixed start for the life of the launch, so ATR seeding and price cleaning do n
 run to the next.
 """
 import json
+import logging
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -28,7 +29,7 @@ from portfolio.data import W, daily_grades
 from prism.features import price_parts
 from prism.grade import grade, part_ranks
 from prism.universe import daily_universe
-from signals.data import check_usd_volume, inputs_from_ohlcv
+from signals.data import build_full, check_usd_volume, inputs_from_ohlcv
 from signals.features import BTC, features
 from signals.page import LABEL
 from signals.rules import entries, regime
@@ -41,9 +42,14 @@ FUNDING, COST = 0.10, 0.002
 DELIST_GRACE_DAYS = 7
 MIN_COINS = 500
 START_EQUITY = 100.0
+MAX_LAG_DAYS = 2
+MIN_COVERAGE = 0.95  # Ruling S4: a day needs 95% of the previous day's coins
+
+log = logging.getLogger(__name__)
 
 PRISM_COLUMNS = ["date", "slug", "grade", "status", "liquidity", "volatility", "drawdown", "tail_risk"]
-MARKET_COLUMNS = ["date", "mode", "window_open", "n_breakouts", "btc_close", "btc_ma200", "rules_version"]
+MARKET_COLUMNS = ["date", "mode", "window_open", "n_breakouts", "btc_close", "btc_ma200", "rules_version",
+                  "stale_held", "coverage"]
 WATCHLIST_COLUMNS = ["date", "slug", "symbol", "strength", "ref_price", "atr14", "stop", "trail_rule",
                      "size_pct", "grade", "label"]
 TRADE_COLUMNS = ["trade_id", "slug", "entry_date", "entry_px", "stop0", "exit_date", "exit_px", "reason",
@@ -78,10 +84,15 @@ def normalize(ohlcv: pd.DataFrame) -> pd.DataFrame:
     """dbcp rows carry `timestamp`; the research code reads a tz-naive daily `date`."""
     if "date" in ohlcv:
         return ohlcv
-    ts = pd.to_datetime(ohlcv["timestamp"])
+    return ohlcv.assign(date=utc_days(ohlcv["timestamp"])).drop(columns="timestamp")
+
+
+def utc_days(values) -> pd.Series:
+    """Tz-naive UTC midnight: tz-aware values are converted to UTC first, then the time is dropped."""
+    ts = pd.Series(pd.to_datetime(values))
     if ts.dt.tz is not None:
         ts = ts.dt.tz_convert("UTC").dt.tz_localize(None)
-    return ohlcv.assign(date=ts.dt.normalize()).drop(columns="timestamp")
+    return ts.dt.normalize()
 
 
 def first_seen(ohlcv: pd.DataFrame) -> pd.Series:
@@ -90,9 +101,68 @@ def first_seen(ohlcv: pd.DataFrame) -> pd.Series:
     return ohlcv[ohlcv["close"] > 0].groupby("slug")["date"].min()
 
 
-def check_fresh(ohlcv: pd.DataFrame, today: date, held_slugs=()) -> None:
-    """Raise StaleData unless yesterday (UTC) is loaded for at least MIN_COINS coins and every held coin;
-    raise ValueError if volume is not USD."""
+def day_counts(ohlcv: pd.DataFrame) -> pd.Series:
+    """Coins with close > 0 per date."""
+    ohlcv = normalize(ohlcv)
+    return ohlcv[ohlcv["close"] > 0].groupby("date")["slug"].nunique()
+
+
+def coverage(counts: pd.Series, day) -> float:
+    """day's coin count over the count on the latest earlier date with rows (NaN without one)."""
+    day = pd.Timestamp(day)
+    prev = counts[counts.index < day]
+    return float(counts.get(day, 0) / prev.iloc[-1]) if len(prev) and prev.iloc[-1] > 0 else float("nan")
+
+
+def universe_by_day(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
+    """The top-100 graded universe per date (dates x slugs, bool), built as compute() builds it."""
+    ohlcv = normalize(ohlcv)
+    return build_full(ohlcv, daily_grades(prism_ranks(ohlcv, seen)))["universe"]
+
+
+def pick_as_of(ohlcv: pd.DataFrame, today: date, seen: pd.Series) -> pd.Timestamp:
+    """The latest complete OHLCV date on or before today (UTC). ohlcv is the frame compute() will read.
+
+    A date is complete (Ruling S4) when it has at least MIN_COINS coins, at least MIN_COVERAGE of the
+    coins on the previous date with rows, and a row for every coin in that previous date's top-100
+    universe. Cross-sectional ranks shift on a partial day, so an incomplete date is skipped for the one
+    before it (DB-D's pull runs to today + 1, so its last date is often partial). Raise StaleData when no
+    date at most MAX_LAG_DAYS old is complete."""
+    today = pd.Timestamp(today)
+    ohlcv = normalize(ohlcv)
+    ohlcv = ohlcv[ohlcv["date"] <= today]
+    counts = day_counts(ohlcv)
+    if counts.empty:
+        raise StaleData(f"no OHLCV rows on or before {today.date()}")
+    oldest = today - pd.Timedelta(days=MAX_LAG_DAYS)
+    candidates = [d for d in counts.index[::-1] if d >= oldest]
+    if not candidates:
+        raise StaleData(f"latest OHLCV date {counts.index[-1].date()} is older than {MAX_LAG_DAYS} days "
+                        f"before {today.date()}")
+    # each candidate is judged against the universe of the date before it, which the candidate's own
+    # rows cannot change (the universe on t uses data <= t)
+    univ = universe_by_day(ohlcv[ohlcv["date"] < candidates[0]], seen)
+    have = ohlcv[ohlcv["close"] > 0].groupby("date")["slug"].agg(set)
+    why = []
+    for d in candidates:
+        prev = counts.index[counts.index < d]
+        cov = coverage(counts, d)
+        lost = []
+        if len(prev) and prev[-1] in univ.index:
+            row = univ.loc[prev[-1]]
+            lost = sorted(set(row.index[row.fillna(False).astype(bool)]) - have.get(d, set()))
+        if counts[d] >= MIN_COINS and not cov < MIN_COVERAGE and not lost:
+            return d
+        why.append(f"{d.date()}: {int(counts[d])} coins, coverage {cov:.3f}, top-100 missing {lost[:5]}")
+        log.warning("OHLCV date %s is incomplete: %s", d.date(), why[-1])
+    raise StaleData(f"no complete OHLCV date since {oldest.date()}: " + "; ".join(why))
+
+
+def check_fresh(ohlcv: pd.DataFrame, today: date, held_slugs=()) -> list[str]:
+    """Raise StaleData unless yesterday (UTC) is loaded for at least MIN_COINS coins; raise ValueError if
+    volume is not USD. Return the held coins without a row for yesterday, with a warning: they do not
+    fail the run (Ruling S3), since the record marks them at their last close and exits them as delisted
+    only after DELIST_GRACE_DAYS without rows."""
     ohlcv = normalize(ohlcv)
     yesterday = pd.Timestamp(today) - pd.Timedelta(days=1)
     latest = ohlcv["date"].max()
@@ -101,10 +171,11 @@ def check_fresh(ohlcv: pd.DataFrame, today: date, held_slugs=()) -> None:
     have = set(ohlcv.loc[(ohlcv["date"] == yesterday) & (ohlcv["close"] > 0), "slug"])
     if len(have) < MIN_COINS:
         raise StaleData(f"only {len(have)} coins have a row for {yesterday.date()}, need {MIN_COINS}")
+    check_usd_volume(ohlcv[ohlcv["date"] <= yesterday])
     missing = sorted(set(held_slugs) - have)
     if missing:
-        raise StaleData(f"held coins without a row for {yesterday.date()}: {missing}")
-    check_usd_volume(ohlcv[ohlcv["date"] <= yesterday])
+        log.warning("held coins without a row for %s: %s", yesterday.date(), missing)
+    return missing
 
 
 def prism_ranks(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
@@ -113,7 +184,8 @@ def prism_ranks(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
     missing = sorted(set(parts["slug"]) - set(seen.index))
     if missing:
         raise ValueError(f"first_seen has no date for {len(missing)} slugs, e.g. {missing[:5]}")
-    parts["history_days"] = (parts["date"] - parts["slug"].map(pd.to_datetime(seen))).dt.days
+    seen = pd.Series(utc_days(seen).to_numpy(), index=seen.index)
+    parts["history_days"] = (parts["date"] - parts["slug"].map(seen)).dt.days
     return part_ranks(parts, daily_universe(ohlcv), LONG_SHARE)
 
 
@@ -132,6 +204,8 @@ def trail_rule(cfg: Config) -> str:
 
 def _sim_tables(res, inp, live_start, as_of):
     t = res.trades
+    if t.empty:  # no trades yet (the first days after launch): the empty frame's dates are untyped
+        t = t.astype({"entry_date": "datetime64[ns]", "exit_date": "datetime64[ns]"})
     trades = pd.DataFrame({
         "trade_id": t["slug"] + ":" + t["entry_date"].dt.strftime("%Y-%m-%d"),
         "slug": t["slug"], "entry_date": t["entry_date"], "entry_px": t["entry_px"], "stop0": t["stop0"],
@@ -192,7 +266,8 @@ def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *
     market = pd.DataFrame([{
         "date": as_of, "mode": "bull" if reg["bull"] else "bear", "window_open": window_open,
         "n_breakouts": int(len(strength)), "btc_close": float(btc["btc_close"]),
-        "btc_ma200": float(btc["btc_ma200"]), "rules_version": f"{rules.name}@{sha}",
+        "btc_ma200": float(btc["btc_ma200"]), "rules_version": f"{rules.name}@{sha}", "stale_held": "",
+        "coverage": coverage(day_counts(frame), as_of),
     }], columns=MARKET_COLUMNS)
 
     watchlist = pd.DataFrame(columns=WATCHLIST_COLUMNS)
@@ -219,7 +294,8 @@ def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *
                    delist_grace_days=DELIST_GRACE_DAYS)
     held = set(res.trades.loc[res.trades["reason"] == "open", "slug"])
     late = sorted(held - set(today_rows["slug"]))
-    if late:
-        raise StaleData(f"held coins without a row for {as_of.date()}: {late}")
+    if late:  # Ruling S3: marked at the last close by the simulator's grace, not a failure
+        log.warning("held coins without a row for %s: %s", as_of.date(), late)
+        market["stale_held"] = ",".join(late)
     trades, equity = _sim_tables(res, inp, live_start, as_of)
     return Outputs(prism_scores, market, watchlist, trades, equity)

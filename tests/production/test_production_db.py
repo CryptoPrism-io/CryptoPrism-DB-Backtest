@@ -1,0 +1,214 @@
+"""production.db against a real Postgres (CI: the postgres:16 service, PG_TEST_URL)."""
+import os
+
+import numpy as np
+import pandas as pd
+import pytest
+
+if not os.getenv("PG_TEST_URL"):
+    pytest.skip("PG_TEST_URL is not set: the DB tests need a Postgres (CI runs a postgres:16 service)",
+                allow_module_level=True)
+sa = pytest.importorskip("sqlalchemy", reason="sqlalchemy is in requirements.txt, not in .venv-prism")
+pytest.importorskip("psycopg2", reason="psycopg2-binary is in requirements.txt, not in .venv-prism")
+
+from production import daily, db  # noqa: E402
+from production.daily import (EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, TRADE_COLUMNS,  # noqa: E402
+                              WATCHLIST_COLUMNS, Outputs, pick_as_of)
+from tests.production.test_production_daily import AS_OF, HISTORY_DAYS, LIVE, market  # noqa: E402
+
+SCHEMA = "signals_test"
+TABLES = ["prism_scores", "signals_market", "signals_watchlist", "signals_trades", "signals_equity"]
+PKS = {"prism_scores": "date, slug", "signals_market": "date", "signals_watchlist": "date, slug",
+       "signals_trades": "trade_id", "signals_equity": "date"}
+D = pd.Timestamp
+
+
+@pytest.fixture(scope="module")
+def engine():
+    admin = sa.create_engine(os.environ["PG_TEST_URL"])
+    with admin.begin() as c:
+        c.exec_driver_sql(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE; CREATE SCHEMA {SCHEMA}")
+    admin.dispose()
+    eng = sa.create_engine(os.environ["PG_TEST_URL"],
+                           connect_args={"options": f"-c search_path={SCHEMA} -c timezone=UTC"})
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture
+def fresh(engine):
+    with engine.begin() as c:
+        for t in TABLES:
+            c.exec_driver_sql(f"DROP TABLE IF EXISTS {t}")
+    db.apply_schema(engine)
+    return engine
+
+
+def outputs(as_of="2026-12-05", live="2026-12-01", window=True, trades=None, equity_shift=0.0):
+    as_of, live = D(as_of), D(live)
+    days = pd.date_range(live, as_of)
+    prism = pd.DataFrame({"date": as_of, "slug": ["aaa", "bbb", "usdt"], "grade": [70.0, 55.5, np.nan],
+                          "status": ["graded", "graded", "pegged"], "liquidity": [0.9, 0.5, np.nan],
+                          "volatility": [0.2, 0.4, np.nan], "drawdown": [0.3, 0.1, np.nan],
+                          "tail_risk": [0.5, 0.6, np.nan]}, columns=PRISM_COLUMNS)
+    mk = pd.DataFrame([{"date": as_of, "mode": "bull", "window_open": window, "n_breakouts": np.int64(window),
+                        "btc_close": 95000.5, "btc_ma200": 80000.25, "rules_version": "A-B-k3-f50-L@abc1234",
+                        "stale_held": "", "coverage": 0.998}], columns=MARKET_COLUMNS)
+    wl = pd.DataFrame(columns=WATCHLIST_COLUMNS)
+    if window:
+        wl = pd.DataFrame([{"date": as_of, "slug": "aaa", "symbol": "AAA", "strength": 2.5, "ref_price": 10.0,
+                            "atr14": 0.5, "stop": 8.5, "trail_rule": "Enter at the next open.",
+                            "size_pct": 6.67, "grade": 70.0, "label": "label"}], columns=WATCHLIST_COLUMNS)
+    if trades is None:
+        trades = [("aaa", "2026-12-02", "2026-12-04", "trail"), ("bbb", "2026-12-04", None, "open")]
+    tr = pd.DataFrame([{"trade_id": f"{s}:{e}", "slug": s, "entry_date": D(e),
+                        "entry_px": 10.0, "stop0": 8.5, "exit_date": D(x) if x else pd.NaT,
+                        "exit_px": 11.0 if x else np.nan, "reason": r, "r_multiple": 0.67 if x else np.nan,
+                        "pnl": 0.5 if x else np.nan, "status": "open" if r == "open" else "closed"}
+                       for s, e, x, r in trades], columns=TRADE_COLUMNS)
+    eq = pd.DataFrame({"date": days, "equity": 100.0 + np.arange(len(days)) + equity_shift,
+                       "btc_equity": 100.0 - np.arange(len(days)), "drawdown": 0.0,
+                       "open_trades": np.ones(len(days), dtype=np.int64)}, columns=EQUITY_COLUMNS)
+    return Outputs(prism, mk, wl, tr, eq)
+
+
+def state(engine):
+    with engine.connect() as c:
+        return {t: pd.read_sql(f"SELECT * FROM {t} ORDER BY {PKS[t]}", c) for t in TABLES}
+
+
+def assert_same(a, b):
+    for t in TABLES:
+        pd.testing.assert_frame_equal(a[t], b[t], obj=t)
+
+
+def test_schema_idempotent(fresh):
+    before = state(fresh)
+    db.apply_schema(fresh)
+    db.apply_schema(fresh)
+    assert_same(state(fresh), before)
+    with fresh.connect() as c:
+        cols = pd.read_sql(sa.text("SELECT column_name FROM information_schema.columns "
+                                   "WHERE table_schema = :s AND table_name = 'signals_market' "
+                                   "ORDER BY ordinal_position"), c, params={"s": SCHEMA})
+    assert list(cols["column_name"]) == MARKET_COLUMNS
+
+
+def test_upsert_twice_same_state(fresh):
+    out = outputs()
+    counts = db.upsert(fresh, out)
+    assert counts == {"prism_scores": 3, "signals_market": 1, "signals_watchlist": 1, "signals_trades": 2,
+                      "signals_equity": 5}
+    first = state(fresh)
+    db.upsert(fresh, out)
+    assert_same(state(fresh), first)
+    s = first
+    assert s["signals_market"]["window_open"].tolist() == [True]
+    assert s["signals_market"]["coverage"].tolist() == [0.998]
+    assert pd.isna(s["prism_scores"].set_index("slug").loc["usdt", "grade"])
+    open_row = s["signals_trades"].set_index("trade_id").loc["bbb:2026-12-04"]
+    assert pd.isna(open_row["exit_date"]) and open_row["status"] == "open"
+
+
+def test_upsert_is_one_transaction(fresh):
+    db.upsert(fresh, outputs())
+    before = state(fresh)
+    bad = outputs(as_of="2026-12-06", equity_shift=5.0)
+    bad.trades.loc[0, "trade_id"] = None  # the 4th table violates its primary key
+    with pytest.raises(sa.exc.IntegrityError):
+        db.upsert(fresh, bad)
+    assert_same(state(fresh), before)  # tables 1-3 and the deletes were rolled back
+
+
+def test_upsert_is_one_transaction_from_empty(fresh):
+    bad = outputs()
+    bad.trades.loc[0, "trade_id"] = None
+    with pytest.raises(sa.exc.IntegrityError):
+        db.upsert(fresh, bad)
+    assert all(len(v) == 0 for v in state(fresh).values())
+
+
+def test_live_window_replace(fresh):
+    db.upsert(fresh, outputs())
+    with fresh.begin() as c:  # a row before the live window is never touched
+        c.exec_driver_sql("INSERT INTO signals_equity VALUES ('2026-11-30', 99, 99, 0, 0)")
+    # next day: the aaa trade is gone from the record (a revised bad print), marks change
+    nxt = outputs(as_of="2026-12-06", trades=[("bbb", "2026-12-04", None, "open")], equity_shift=0.25)
+    db.upsert(fresh, nxt)
+    s = state(fresh)
+    assert s["signals_trades"]["trade_id"].tolist() == ["bbb:2026-12-04"]
+    eq = s["signals_equity"].set_index("date")["equity"]
+    assert len(eq) == 7 and eq.iloc[0] == 99
+    np.testing.assert_allclose(eq.iloc[1:], nxt.equity["equity"])
+    assert s["signals_market"]["date"].astype(str).tolist() == ["2026-12-05", "2026-12-06"]
+
+
+def test_rerun_same_day_drops_rows_it_no_longer_has(fresh):
+    db.upsert(fresh, outputs())
+    closed = outputs(window=False)
+    closed.prism_scores = closed.prism_scores[closed.prism_scores["slug"] != "bbb"]
+    db.upsert(fresh, closed)
+    s = state(fresh)
+    assert s["signals_watchlist"].empty
+    assert s["prism_scores"]["slug"].tolist() == ["aaa", "usdt"]
+    assert s["signals_market"]["window_open"].tolist() == [False]
+
+
+# reads --------------------------------------------------------------------------------------------
+
+OHLCV_DDL = """
+DROP TABLE IF EXISTS "1K_coins_ohlcv";
+CREATE TABLE "1K_coins_ohlcv" (id bigint, slug text, name text, symbol text, timestamp timestamptz,
+    open double precision, high double precision, low double precision, close double precision,
+    volume double precision, market_cap double precision);
+"""
+
+
+def load_ohlcv(engine, df):
+    with engine.begin() as c:
+        c.exec_driver_sql(OHLCV_DDL)
+    df = df.assign(name=df["slug"])
+    if "id" not in df:
+        df = df.assign(id=np.arange(len(df)))
+    df.to_sql("1K_coins_ohlcv", engine, if_exists="append", index=False, method="multi", chunksize=5000)
+
+
+def test_read_ohlcv_dedupe_and_utc_days(engine):
+    rows = pd.DataFrame({
+        "id": [1, 2, 3, 4],
+        "slug": ["aaa", "aaa", "aaa", "bbb"], "symbol": "X",
+        "timestamp": pd.to_datetime(["2026-12-04 00:00Z", "2026-12-04 00:00Z", "2026-12-05 23:30-05:00",
+                                     "2026-12-05 12:00Z"], utc=True),
+        "open": 1.0, "high": 1.0, "low": 1.0, "close": [0.0, 2.0, 3.0, 4.0], "volume": 1.0,
+        "market_cap": 1.0,
+    })
+    load_ohlcv(engine, rows)
+    got = db.read_ohlcv(engine, "2026-12-04", "2026-12-06")
+    assert list(got.columns) == ["slug", "symbol", "date", "open", "high", "low", "close", "volume",
+                                 "market_cap"]
+    keyed = got.set_index(["slug", "date"])["close"]
+    assert keyed.to_dict() == {("aaa", D("2026-12-04")): 2.0,  # the duplicate: last by id
+                               ("aaa", D("2026-12-06")): 3.0,  # 23:30 at -05:00 is the 6th in UTC
+                               ("bbb", D("2026-12-05")): 4.0}
+    assert len(db.read_ohlcv(engine, "2026-12-04", "2026-12-05")) == 2
+    seen = db.read_first_seen(engine)
+    assert seen.to_dict() == {"aaa": D("2026-12-04"), "bbb": D("2026-12-05")}  # close > 0 only
+
+
+def test_as_of_with_a_partial_last_day(engine, monkeypatch):
+    monkeypatch.setattr(daily, "MIN_COINS", 50)  # the synthetic market has 108 coins
+    m = market()
+    m = m[m["timestamp"] >= (LIVE - pd.Timedelta(days=HISTORY_DAYS + 30)).tz_localize("UTC")]
+    # DB-D's pull lands a partial next day at an intraday time
+    partial = m[m["timestamp"] == AS_OF.tz_localize("UTC")].head(30).copy()
+    partial["timestamp"] = (AS_OF + pd.Timedelta(days=1, hours=2)).tz_localize("UTC")
+    load_ohlcv(engine, pd.concat([m, partial], ignore_index=True))
+    today = AS_OF + pd.Timedelta(days=1)
+    start = LIVE - pd.Timedelta(days=HISTORY_DAYS)
+    ohlcv = db.read_ohlcv(engine, start, today)
+    seen = db.read_first_seen(engine)
+    assert pick_as_of(ohlcv, today.date(), seen) == AS_OF
+    expect = daily.normalize(m)
+    expect = expect[expect["date"] >= start].sort_values(["slug", "date"], ignore_index=True)
+    got = ohlcv[ohlcv["date"] <= AS_OF].sort_values(["slug", "date"], ignore_index=True)
+    pd.testing.assert_frame_equal(got[list(expect.columns)], expect, check_dtype=False)

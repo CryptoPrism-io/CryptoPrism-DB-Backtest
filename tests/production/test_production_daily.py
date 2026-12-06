@@ -94,12 +94,16 @@ def test_partial_day_raises():
     f = _fresh_frame(pd.Timestamp("2026-12-05"))
     with pytest.raises(StaleData, match="only 499 coins"):
         check_fresh(f[~((f["slug"] == "c3") & (f["date"] == f["date"].max()))], pd.Timestamp("2026-12-06").date())
-    # all coins present but a held coin is late
+
+
+def test_late_held_coin_warns_but_passes(caplog):
+    # Ruling S3: a held coin without yesterday's row is reported, not a failure
     f = _fresh_frame(pd.Timestamp("2026-12-05"), MIN_COINS + 1)
     late = f[~((f["slug"] == "c7") & (f["date"] == f["date"].max()))]
-    check_fresh(late, pd.Timestamp("2026-12-06").date(), {"c1"})
-    with pytest.raises(StaleData, match="held coins.*c7"):
-        check_fresh(late, pd.Timestamp("2026-12-06").date(), {"c1", "c7"})
+    assert check_fresh(late, pd.Timestamp("2026-12-06").date(), {"c1"}) == []
+    with caplog.at_level("WARNING"):
+        assert check_fresh(late, pd.Timestamp("2026-12-06").date(), {"c1", "c7"}) == ["c7"]
+    assert "c7" in caplog.text
 
 
 def test_volume_not_in_usd_raises():
@@ -109,13 +113,16 @@ def test_volume_not_in_usd_raises():
         check_fresh(f, pd.Timestamp("2026-12-06").date())
 
 
-def test_compute_fails_when_a_held_coin_is_late(bull):
+def test_compute_reports_a_late_held_coin(bull):
     m, out = bull
     held = out.trades.loc[out.trades["status"] == "open", "slug"]
     assert len(held), "the bull market should leave a trade open on as_of"
-    late = m[~((m["slug"] == held.iloc[0]) & (m["timestamp"] == AS_OF.tz_localize("UTC")))]
-    with pytest.raises(StaleData, match="held coins"):
-        run(late)
+    assert out.market["stale_held"].iloc[0] == ""
+    slug = held.iloc[0]
+    late = run(m[~((m["slug"] == slug) & (m["timestamp"] == AS_OF.tz_localize("UTC")))])
+    assert late.market["stale_held"].iloc[0] == slug
+    t = late.trades.set_index("trade_id")
+    assert (t.loc[t["slug"] == slug, "status"] == "open").any()  # kept open at its last close, not delisted
 
 
 def test_compute_needs_the_history_start():
@@ -133,7 +140,7 @@ def test_outputs_have_the_table_columns(bull):
     assert list(out.prism_scores) == ["date", "slug", "grade", "status", "liquidity", "volatility", "drawdown",
                                       "tail_risk"]
     assert list(out.market) == ["date", "mode", "window_open", "n_breakouts", "btc_close", "btc_ma200",
-                                "rules_version"]
+                                "rules_version", "stale_held", "coverage"]
     assert list(out.watchlist) == ["date", "slug", "symbol", "strength", "ref_price", "atr14", "stop",
                                    "trail_rule", "size_pct", "grade", "label"]
     assert list(out.trades) == ["trade_id", "slug", "entry_date", "entry_px", "stop0", "exit_date", "exit_px",
