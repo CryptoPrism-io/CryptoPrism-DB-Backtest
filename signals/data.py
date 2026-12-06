@@ -23,6 +23,7 @@ TOP_N = 100
 DV_WINDOW, DV_MIN_ROWS = 30, 20  # same 30-day median and 20-row minimum as prism dollar_volume_30
 SHORT_HISTORY_DAYS = 365
 JUMP_UP, JUMP_DOWN = 10.0, 0.1
+USD_CHECK_DAYS, USD_TURNOVER_RANGE = 90, (0.001, 1.0)  # BTC daily volume / market cap, when volume is USD
 PRICES = ("open", "high", "low", "close")
 RAW_TABLES = (*PRICES, "volume")
 CACHED = (*RAW_TABLES, "universe", "shortable", "raw_jump")
@@ -114,6 +115,28 @@ def build_full(ohlcv: pd.DataFrame, grades: pd.DataFrame, top_n: int = TOP_N) ->
     first = ohlcv.groupby("slug")["date"].min()
     return {**raw, "universe": univ, "shortable": shortable(univ, first),
             "raw_jump": raw_jump(raw["close"]), "grades": grades}
+
+
+def check_usd_volume(ohlcv: pd.DataFrame) -> None:
+    """Volume must be USD, as in data/prism (Ruling T1a): BTC's median volume / market_cap over the
+    frame's last 90 days lies in 0.001..1. Volume in coins would give about 1 / price."""
+    btc = ohlcv[(ohlcv["slug"] == "bitcoin") & (ohlcv["market_cap"] > 0)]
+    btc = btc[btc["date"] > ohlcv["date"].max() - pd.Timedelta(days=USD_CHECK_DAYS)]
+    ratio = (btc["volume"] / btc["market_cap"]).median()
+    lo, hi = USD_TURNOVER_RANGE
+    if not lo <= ratio <= hi:
+        raise ValueError(f"bitcoin median volume / market_cap over {USD_CHECK_DAYS} days is {ratio}, "
+                         f"outside {lo}..{hi}: volume is not in USD")
+
+
+def inputs_from_ohlcv(ohlcv: pd.DataFrame, grades: pd.DataFrame, top_n: int = TOP_N,
+                      until: pd.Timestamp | None = None) -> Inputs:
+    """The one path from long OHLCV and daily grades to Inputs: build_full, then seal at `until`.
+
+    load() runs the same two steps, with a parquet cache of build_full's tables in between.
+    """
+    check_usd_volume(ohlcv if until is None else ohlcv[ohlcv["date"] <= until])
+    return seal(build_full(ohlcv, grades, top_n), until)
 
 
 def _sources(panel_path: Path, data_dir: Path) -> list:

@@ -103,8 +103,9 @@ def _arr(df, idx, cols, dtype=float, fill=np.nan):
 
 
 class _Book:
-    def __init__(self, inp, feat, cfg, start, end, funding, cost, slot_cap=True, slots=None):
+    def __init__(self, inp, feat, cfg, start, end, funding, cost, slot_cap=True, slots=None, delist_grace_days=0):
         self.cfg, self.funding, self.cost, self.slot_cap = cfg, funding, cost, slot_cap
+        self.grace = int(delist_grace_days)
         idx = inp.close_c.index
         cols = inp.close_c.columns
         self.cols = np.asarray(cols)
@@ -176,7 +177,9 @@ class _Book:
 
     def _at_open(self, i: int) -> None:
         for t in list(self.open):
-            if i > self.last[t.j] >= 0:
+            # a coin with no row after its last one exits only once `grace` days have passed with no rows;
+            # until then it is marked at its last close (c_ff)
+            if i > self.last[t.j] + self.grace and self.last[t.j] >= 0:
                 self._exit(t, i, self.c_ff[self.last[t.j], t.j], "delisted")
                 continue
             o = self.o[i, t.j]
@@ -353,7 +356,8 @@ def _counts(trades: pd.DataFrame, dates) -> pd.DataFrame:
 
 def simulate(inp, feat, config: Config, start, end, funding: float = 0.10, cost: float = 0.002,
              random_seed: int | None = None, open_counts: pd.DataFrame | None = None,
-             random_slot_cap: bool = True, slots: int | None = None, fill_seed: int | None = None) -> Result:
+             random_slot_cap: bool = True, slots: int | None = None, fill_seed: int | None = None,
+             delist_grace_days: int = 0) -> Result:
     """Run one config from start to end (inclusive).
 
     With random_seed, each day opens as many random eligible coins per side as the real run opened
@@ -361,23 +365,26 @@ def simulate(inp, feat, config: Config, start, end, funding: float = 0.10, cost:
     random_slot_cap=False lets the random book exceed its regime slots to hit the counts exactly.
     slots replaces the 10-slot book size (regime B's halving scales with it). With fill_seed, the
     entry signal is dropped: each day every free slot opens a random eligible coin (same exits).
+    delist_grace_days: a held coin whose rows stop exits as delisted only after this many days with
+    no rows (0, the research setting, exits the day after its last row); the live record uses 7.
     """
     if config.book not in ("long", "long_short"):
         raise ValueError(f"unknown book {config.book!r}")
     if fill_seed is not None:
-        book = _Book(inp, feat, config, start, end, funding, cost, slots=slots)
+        book = _Book(inp, feat, config, start, end, funding, cost, slots=slots, delist_grace_days=delist_grace_days)
         eq = book.run(_fill_picker(np.random.default_rng(fill_seed)))
         trades = book.trades()
         return Result(eq, trades, _counts(trades, eq.index), config)
     if random_seed is None or open_counts is None:
-        real = _Book(inp, feat, config, start, end, funding, cost, slots=slots)
+        real = _Book(inp, feat, config, start, end, funding, cost, slots=slots, delist_grace_days=delist_grace_days)
         eq = real.run(_real_picker)
         trades = real.trades()
         counts = _counts(trades, eq.index)
         if random_seed is None:
             return Result(eq, trades, counts, config)
         open_counts = counts
-    book = _Book(inp, feat, config, start, end, funding, cost, slot_cap=random_slot_cap, slots=slots)
+    book = _Book(inp, feat, config, start, end, funding, cost, slot_cap=random_slot_cap, slots=slots,
+                 delist_grace_days=delist_grace_days)
     want = {(d, side): int(n) for side in ("long", "short") for d, n in open_counts[side].items() if n}
     eq = book.run(_random_picker(want, np.random.default_rng(random_seed)))
     trades = book.trades()
