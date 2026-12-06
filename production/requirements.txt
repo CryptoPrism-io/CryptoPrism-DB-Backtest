@@ -1,0 +1,6 @@
+# The daily job and CI: the research's pinned stack plus the DB drivers from ../requirements.txt.
+# Not ../requirements.txt itself: it leaves pandas/numpy unpinned (the job must run the tested versions),
+# lacks scikit-learn/lifelines (imported by tests/prism), and vectorbt is not used here.
+-r ../requirements-prism.txt
+sqlalchemy
+psycopg2-binary
