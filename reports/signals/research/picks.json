@@ -1,0 +1,24 @@
+{
+  "shipped": "long-only",
+  "rank_funding": 0.1,
+  "long_short": {
+    "2018": "B-B-k3-fnone-L",
+    "2019": "B-B-k3-fnone-LS",
+    "2020": "B-B-k3-fnone-LS",
+    "2021": "B-B-k3-fnone-LS",
+    "2022": "A-B-k3-f50-LS",
+    "2023": "A-B-k3-f50-LS",
+    "2024": "A-B-k3-f50-LS",
+    "2025": "A-B-k3-f50-L"
+  },
+  "long_only": {
+    "2018": "B-B-k3-fnone-L",
+    "2019": "B-B-k3-fnone-L",
+    "2020": "B-B-k3-fnone-L",
+    "2021": "B-B-k3-fnone-L",
+    "2022": "A-B-k3-f50-L",
+    "2023": "A-B-k3-f50-L",
+    "2024": "A-B-k3-f50-L",
+    "2025": "A-B-k3-f50-L"
+  }
+}

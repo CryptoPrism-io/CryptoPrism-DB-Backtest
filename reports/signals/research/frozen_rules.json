@@ -1,0 +1,21 @@
+{
+  "config": "A-B-k3-f50-L",
+  "regime": "A",
+  "entry": "B",
+  "k": 3.0,
+  "risk_floor": 50.0,
+  "book": "long",
+  "funding_for_ranking": 0.1,
+  "metrics_2014_2025": {
+    "cagr": 0.3444241651064235,
+    "vol": 0.20665822005532006,
+    "sharpe": 1.535475900999038,
+    "sortino": 2.4785110838753446,
+    "max_dd": -0.31106238739912806,
+    "calmar": 1.1072510822868742,
+    "worst_week": -0.1220838106707609,
+    "longest_underwater_days": 902,
+    "turnover": 63.8284479431912
+  },
+  "shorts_ship": false
+}
