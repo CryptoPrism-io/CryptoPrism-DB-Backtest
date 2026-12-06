@@ -1,0 +1,34 @@
+{
+  "weekly_return": {
+    "p5": -0.03835390498026212,
+    "p50": 0.0,
+    "p95": 0.05560517676689107,
+    "n_weeks": 413,
+    "share_zero": 0.4188861985472155
+  },
+  "drawdown_4w": {
+    "p5": -0.10262275131215835,
+    "p50": -0.02195671962311735,
+    "worst": -0.1387137509813835,
+    "n_windows": 410
+  },
+  "first_week_end": "2018-01-07",
+  "last_week_end": "2025-11-30",
+  "research_trades": {
+    "n": 476,
+    "win_rate": 0.37815126050420167,
+    "avg_r": 0.3674814311570878,
+    "sd_r": 2.1232344462863733
+  },
+  "how": "Walk-forward long-only book of the signals research (picks.json long_only), rebuilt by production.band from the sealed data (<= 2025-11-30): each yearly pick simulated over 2014-01-01..2025-11-30 at 10% funding, year Y's daily returns taken from Y's pick (signals.research.chain). Its yearly Sharpe matched year_table.csv to 1e-9 in every year. weekly_return: daily returns compounded Monday..Sunday, 2018-01-01..2025-11-30, 5th/50th/95th percentiles (numpy linear). drawdown_4w: for each Sunday, the worst fall along the equity path from the Sunday 4 weeks earlier to this Sunday; 5th percentile and median. research_trades: the out-of-sample trades the yearly picks opened in their own year (trades.csv source=picks): win = net P&L > 0, R = gross P&L / initial risk.",
+  "yearly_sharpe_check": {
+    "2018": -0.31245942089742934,
+    "2019": 0.5700942848099659,
+    "2020": 2.236061393602903,
+    "2021": 1.5789810556522406,
+    "2022": null,
+    "2023": 2.299220409260212,
+    "2024": 0.7176558502464749,
+    "2025": -1.0280064087253258
+  }
+}

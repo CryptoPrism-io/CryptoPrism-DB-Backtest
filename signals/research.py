@@ -10,6 +10,7 @@ import json
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
 
@@ -38,22 +39,49 @@ BAR_TEXT = """For the walk-forward selected book:
 Shorts ship only if the long+short selected book beats the long-only selected book on whole-period Sharpe."""
 
 
+@dataclass(frozen=True)
+class Window:
+    """The sealed span a research run covers and the years its walk-forward book is tested on.
+    The default is the original research; the monthly re-research rolls `end` forward."""
+    start: pd.Timestamp = START
+    end: pd.Timestamp = END
+    test_years: tuple = tuple(TEST_YEARS)
+
+    @property
+    def years(self) -> list[int]:
+        return list(range(self.start.year, self.end.year + 1))
+
+    @property
+    def whole(self) -> str:
+        return f"{self.start.year}-{self.end.year}"
+
+    @property
+    def tested(self) -> str:
+        return f"{self.test_years[0]}-{self.end.year}"
+
+    def train_period(self, year: int) -> str:
+        return f"{self.start.year}-{year - 1}"
+
+
+DEFAULT = Window()
+
+
 def all_configs() -> list[Config]:
     return [Config(r, e, k, f, b) for r, e, k, f, b in
             product("ABC", (*KINDS, "ALL"), (1.5, 2.0, 3.0), (None, 50.0), ("long", "long_short"))]
 
 
-def periods() -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
+def periods(w: Window = DEFAULT) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
     """(label, start, end): single years, the training windows 2014..Y-1, and the two whole periods."""
     ts = pd.Timestamp
-    out = [(str(y), ts(f"{y}-01-01"), min(ts(f"{y}-12-31"), END)) for y in YEARS]
-    out += [(f"2014-{y}", START, ts(f"{y}-12-31")) for y in range(TEST_YEARS[0] - 1, TEST_YEARS[-1])]
-    out += [("2014-2025", START, END), ("2018-2025", ts("2018-01-01"), END)]
+    out = [(str(y), max(ts(f"{y}-01-01"), w.start), min(ts(f"{y}-12-31"), w.end)) for y in w.years]
+    out += [(w.train_period(y + 1), w.start, ts(f"{y}-12-31")) for y in range(w.test_years[0] - 1, w.test_years[-1])]
+    out += [(w.whole, w.start, w.end), (w.tested, ts(f"{w.test_years[0]}-01-01"), w.end)]
     return out
 
 
-def train_period(year: int) -> str:
-    return f"2014-{year - 1}"
+def train_period(year: int, w: Window = DEFAULT) -> str:
+    return w.train_period(year)
 
 
 def _cfg_cols(cfg: Config) -> dict:
@@ -66,11 +94,11 @@ def config_of(row) -> Config:
     return Config(row["regime"], row["entry"], float(row["k"]), floor, row["book"])
 
 
-def period_rows(cfg: Config, funding: float, res: Result) -> list[dict]:
+def period_rows(cfg: Config, funding: float, res: Result, w: Window = DEFAULT) -> list[dict]:
     """One row per period, each cut from the single full-run equity curve."""
     eq, tr = res.equity, res.trades
     rows = []
-    for label, a, b in periods():
+    for label, a, b in periods(w):
         cut = eq.loc[a:b]
         t = tr[(tr["entry_date"] >= a) & (tr["entry_date"] <= b)]
         m = metrics(cut) if len(cut) else {c: np.nan for c in COLUMNS}
@@ -94,22 +122,22 @@ def _set_inputs(inp, feat) -> None:
     _W["inp"], _W["feat"] = inp, feat
 
 
-def _grid_task(cfgs: list[Config]) -> list[tuple]:
+def _grid_task(cfgs: list[Config], w: Window = DEFAULT) -> list[tuple]:
     """Long-only books ignore funding, so they run once and are copied across funding levels."""
     out = []
     for cfg in cfgs:
         fundings = FUNDINGS if cfg.book == "long_short" else (None,)
         for f in fundings:
-            res = simulate(_W["inp"], _W["feat"], cfg, START, END, funding=f or 0.0)
+            res = simulate(_W["inp"], _W["feat"], cfg, w.start, w.end, funding=f or 0.0)
             for fund in (FUNDINGS if f is None else (f,)):
-                out.append((cfg, fund, res, period_rows(cfg, fund, res)))
+                out.append((cfg, fund, res, period_rows(cfg, fund, res, w)))
     return out
 
 
-def _random_task(cfg: Config, counts: pd.DataFrame, seeds: list[int], kw: dict) -> list[tuple]:
+def _random_task(cfg: Config, counts: pd.DataFrame, seeds: list[int], kw: dict, w: Window = DEFAULT) -> list[tuple]:
     out = []
     for s in seeds:
-        res = simulate(_W["inp"], _W["feat"], cfg, START, END, funding=RANK_FUNDING, random_seed=s,
+        res = simulate(_W["inp"], _W["feat"], cfg, w.start, w.end, funding=RANK_FUNDING, random_seed=s,
                        open_counts=counts, **kw)
         got = res.trades.groupby(["entry_date", "side"]).size().unstack(fill_value=0)
         got = got.reindex(index=counts.index, columns=["long", "short"], fill_value=0)
@@ -118,19 +146,24 @@ def _random_task(cfg: Config, counts: pd.DataFrame, seeds: list[int], kw: dict) 
     return out
 
 
-def _map(fn, tasks: list[tuple], workers: int) -> list:
+def _map(fn, tasks: list[tuple], workers: int, share: tuple | None = None) -> list:
+    """share=(inp, feat) hands the caller's inputs to the workers; without it each worker reloads the
+    sealed research load (inputs built elsewhere, such as from the database, are not on disk)."""
     if workers <= 1:
         return [fn(*t) for t in tasks]
-    with ProcessPoolExecutor(workers, initializer=_init_worker) as ex:
+    init, args = (_init_worker, ()) if share is None else (_set_inputs, share)
+    with ProcessPoolExecutor(workers, initializer=init, initargs=args) as ex:
         return list(ex.map(fn, *zip(*tasks)))
 
 
 # grid ----------------------------------------------------------------------------------------
 
-def run_grid(inp, feat, configs: list[Config] | None = None, workers: int = 1):
+def run_grid(inp, feat, configs: list[Config] | None = None, workers: int = 1, w: Window = DEFAULT,
+             share: bool = False):
     """Grid table (one row per config, funding and period) and the full runs keyed (name, funding).
 
-    With workers > 1 each worker reloads the sealed inputs itself (load() + features()).
+    With workers > 1 each worker reloads the sealed inputs itself (load() + features()), unless
+    share is set: then the workers get inp and feat.
     """
     _set_inputs(inp, feat)
     configs = all_configs() if configs is None else configs
@@ -138,7 +171,7 @@ def run_grid(inp, feat, configs: list[Config] | None = None, workers: int = 1):
     for c in configs:  # one task per entry rule and floor, so each worker builds those strengths once
         groups.setdefault((c.entry, c.risk_floor), []).append(c)
     rows, runs = [], {}
-    for chunk in _map(_grid_task, [(g,) for g in groups.values()], workers):
+    for chunk in _map(_grid_task, [(g, w) for g in groups.values()], workers, (inp, feat) if share else None):
         for cfg, fund, res, r in chunk:
             runs[(cfg.name, fund)] = res
             rows += r
@@ -157,11 +190,12 @@ def _ranked(grid: pd.DataFrame, period: str, funding: float, long_only: bool) ->
     return g.assign(_neg=-g["sharpe"]).sort_values(["_neg", "config"]).drop(columns="_neg")
 
 
-def pick_for_year(grid: pd.DataFrame, year: int, long_only: bool, funding: float = RANK_FUNDING) -> Config:
+def pick_for_year(grid: pd.DataFrame, year: int, long_only: bool, funding: float = RANK_FUNDING,
+                  w: Window = DEFAULT) -> Config:
     """The config with the best pooled with-cost Sharpe over 2014..year-1."""
-    g = _ranked(grid, train_period(year), funding, long_only)
+    g = _ranked(grid, w.train_period(year), funding, long_only)
     if g.empty:
-        raise ValueError(f"no config has a Sharpe over {train_period(year)}")
+        raise ValueError(f"no config has a Sharpe over {w.train_period(year)}")
     return config_of(g.iloc[0])
 
 
@@ -173,13 +207,14 @@ def chain(picks: dict[int, Config], frames: dict[str, pd.DataFrame]) -> pd.DataF
 
 
 def walk_forward(grid: pd.DataFrame, runs: dict, long_only: bool = False, funding: float = RANK_FUNDING,
-                 years=TEST_YEARS) -> tuple[dict[int, Config], Result]:
+                 years=None, w: Window = DEFAULT) -> tuple[dict[int, Config], Result]:
     """Yearly picks and the chained selected book.
 
     Simplification: the book takes each pick's returns from that pick's own full run, so a pick's
     open trades carry across the year boundary instead of being closed or handed over.
     """
-    picks = {y: pick_for_year(grid, y, long_only, funding) for y in years}
+    years = w.test_years if years is None else years
+    picks = {y: pick_for_year(grid, y, long_only, funding, w) for y in years}
     frames = {c.name: runs[(c.name, funding)].equity for c in picks.values()}
     eq = chain(picks, frames)
     trades, counts = [], []
@@ -191,9 +226,11 @@ def walk_forward(grid: pd.DataFrame, runs: dict, long_only: bool = False, fundin
     return picks, Result(eq, pd.concat(trades, ignore_index=True), pd.concat(counts), None)
 
 
-def frozen_rules(grid: pd.DataFrame, allow_shorts: bool = True, funding: float = RANK_FUNDING) -> Config:
-    """The config with the best with-cost Sharpe over 2014..2025 (long-only unless shorts ship)."""
-    g = _ranked(grid, "2014-2025", funding, long_only=not allow_shorts)
+def frozen_rules(grid: pd.DataFrame, allow_shorts: bool = True, funding: float = RANK_FUNDING,
+                 w: Window = DEFAULT) -> Config:
+    """The config with the best with-cost Sharpe over the whole window, 2014..2025 by default
+    (long-only unless shorts ship). It only picks; main() is the one place that writes the file."""
+    g = _ranked(grid, w.whole, funding, long_only=not allow_shorts)
     return config_of(g.iloc[0])
 
 
@@ -204,7 +241,8 @@ def slot_cap_supported() -> bool:
 
 
 def controls(inp, feat, picks: dict[int, Config], runs: dict | None = None, seeds=SEEDS,
-             workers: int = 1, chunk: int = 25, slot_cap: bool | None = None) -> list[Result]:
+             workers: int = 1, chunk: int = 25, slot_cap: bool | None = None, w: Window = DEFAULT,
+             share: bool = False) -> list[Result]:
     """One chained random book per seed: year Y comes from a random run of Y's pick (same counts).
 
     Each random run covers the full period with the pick's real open_counts; its year-Y rows are
@@ -218,10 +256,10 @@ def controls(inp, feat, picks: dict[int, Config], runs: dict | None = None, seed
     counts = {}
     for name, c in uniq.items():
         r = runs.get((name, RANK_FUNDING)) if runs else None
-        counts[name] = (r if r is not None else simulate(inp, feat, c, START, END, funding=RANK_FUNDING)).open_counts
-    tasks = [(c, counts[n], seeds[i:i + chunk], kw) for n, c in uniq.items() for i in range(0, len(seeds), chunk)]
+        counts[name] = (r if r is not None else simulate(inp, feat, c, w.start, w.end, funding=RANK_FUNDING)).open_counts
+    tasks = [(c, counts[n], seeds[i:i + chunk], kw, w) for n, c in uniq.items() for i in range(0, len(seeds), chunk)]
     by = {}
-    for (c, _, _, _), out in zip(tasks, _map(_random_task, tasks, workers)):
+    for (c, *_), out in zip(tasks, _map(_random_task, tasks, workers, (inp, feat) if share else None)):
         for s, eq, short in out:
             by[(c.name, s)] = (eq, short)
     books = []
