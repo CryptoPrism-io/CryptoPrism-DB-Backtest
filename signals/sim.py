@@ -15,7 +15,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from signals.rules import entries, regime
+from signals.data import JUMP_DOWN, JUMP_UP
+from signals.rules import eligible, entries, regime
 
 START_EQUITY = 100.0
 RISK = 0.01
@@ -51,7 +52,7 @@ class Result:
     shortfall: int = 0  # random mode: trades the counts asked for that could not be opened
 
 
-@dataclass
+@dataclass(eq=False)
 class _Trade:
     j: int
     sign: int  # +1 long, -1 short
@@ -74,18 +75,27 @@ class _Trade:
 
 # Entry strengths are the slow part of a config (about 2 s for ALL); a grid reuses them across k,
 # regime and book. Keyed on object identity, holding references so ids cannot be recycled.
-_STRENGTH_CACHE: list = []
-_CACHE_SIZE = 16
+_CACHE: list = []
+_CACHE_SIZE = 24
+
+
+def _cached(inp, feat, key, make):
+    for c_inp, c_feat, c_key, val in _CACHE:
+        if c_inp is inp and c_feat is feat and c_key == key:
+            return val
+    val = make()
+    _CACHE.append((inp, feat, key, val))
+    del _CACHE[:-_CACHE_SIZE]
+    return val
 
 
 def _strength(inp, feat, kind, side, floor):
-    for c_inp, c_feat, key, val in _STRENGTH_CACHE:
-        if c_inp is inp and c_feat is feat and key == (kind, side, floor):
-            return val
-    val = entries(feat, inp, kind, side, floor)
-    _STRENGTH_CACHE.append((inp, feat, (kind, side, floor), val))
-    del _STRENGTH_CACHE[:-_CACHE_SIZE]
-    return val
+    return _cached(inp, feat, ("strength", kind, side, floor), lambda: entries(feat, inp, kind, side, floor))
+
+
+def _eligible(inp, feat, side, floor):
+    """The real book's non-signal gates (rules.eligible), for the random control."""
+    return _cached(inp, feat, ("eligible", side, floor), lambda: eligible(feat, inp, side, floor))
 
 
 def _arr(df, idx, cols, dtype=float, fill=np.nan):
@@ -93,8 +103,8 @@ def _arr(df, idx, cols, dtype=float, fill=np.nan):
 
 
 class _Book:
-    def __init__(self, inp, feat, cfg, start, end, funding, cost):
-        self.cfg, self.funding, self.cost = cfg, funding, cost
+    def __init__(self, inp, feat, cfg, start, end, funding, cost, slot_cap=True):
+        self.cfg, self.funding, self.cost, self.slot_cap = cfg, funding, cost, slot_cap
         idx = inp.close_c.index
         cols = inp.close_c.columns
         self.cols = np.asarray(cols)
@@ -104,17 +114,25 @@ class _Book:
         self.c_ff = _arr(inp.close_c.ffill(), idx, cols)
         self.rc = _arr(inp.close, idx, cols)
         self.rh, self.rl = _arr(inp.high, idx, cols), _arr(inp.low, idx, cols)
+        jump = inp.raw_jump.reindex(index=idx, columns=cols).fillna(False).astype(bool)
+        raw_close = inp.close.reindex(index=idx, columns=cols)
+        # causal mark for decisions (sizing, gross cap): raw close, a jump day keeps the last good one
+        self.mark = _arr(raw_close.mask(jump).ffill(), idx, cols)
+        prev = _arr(raw_close.ffill().shift(1), idx, cols)
+        with np.errstate(invalid="ignore"):
+            bad_hl = (self.rh > JUMP_UP * prev) | (self.rl < JUMP_DOWN * prev)
+        self.hl_ok = ~(bad_hl | jump.to_numpy(bool) | np.isnan(self.rh) | np.isnan(self.rl))
         self.atr = _arr(feat["atr14"], idx, cols)
         self.ma50 = _arr(feat["ma50"], idx, cols)
         self.jump = _arr(inp.raw_jump, idx, cols, bool, False)
-        self.univ = _arr(inp.universe, idx, cols, bool, False)
-        self.short_ok = _arr(inp.shortable, idx, cols, bool, False)
         reg = regime(feat, cfg.regime).reindex(idx)
         self.bull = reg["bull"].fillna(False).to_numpy(bool)
         self.slots = reg["slots"].fillna(0).to_numpy(int)
         self.strength = {"long": _arr(_strength(inp, feat, cfg.entry, "long", cfg.risk_floor), idx, cols)}
+        self.elig = {"long": _arr(_eligible(inp, feat, "long", cfg.risk_floor), idx, cols, bool, False)}
         if cfg.book == "long_short":
             self.strength["short"] = _arr(_strength(inp, feat, cfg.entry, "short", None), idx, cols)
+            self.elig["short"] = _arr(_eligible(inp, feat, "short", None), idx, cols, bool, False)
         has = ~np.isnan(self.c)
         last = len(idx) - 1 - np.argmax(has[::-1], axis=0)
         self.last = np.where(has.any(axis=0), last, -1)
@@ -192,7 +210,7 @@ class _Book:
                 self.cash -= f
                 t.funding += f
             rc = self.rc[i, j]
-            if not np.isnan(self.rh[i, j]) and not np.isnan(self.rl[i, j]):
+            if self.hl_ok[i, j]:
                 fav = self.rh[i, j] if s > 0 else self.rl[i, j]
                 t.reached_1r |= s * (fav - (t.entry_px + s * t.r)) >= 0
             if np.isnan(rc):
@@ -210,8 +228,13 @@ class _Book:
             elif (self.dates[i] - self.dates[t.entry_i]).days >= TIME_STOP_DAYS and not t.reached_1r:
                 t.pending = "time"
 
-    def _equity(self, i: int) -> tuple[float, float]:
-        marks = [(t.sign, t.units * self.c_ff[i, t.j]) for t in self.open]
+    def _value(self, i: int, t: _Trade, causal: bool) -> float:
+        px = self.mark[i, t.j] if causal else np.nan
+        return t.units * (self.c_ff[i, t.j] if np.isnan(px) else px)
+
+    def _equity(self, i: int, causal: bool = False) -> tuple[float, float]:
+        """Equity and gross; reported on cleaned closes, causal=True for decisions (Ruling P1)."""
+        marks = [(t.sign, self._value(i, t, causal)) for t in self.open]
         eq = self.cash + sum(s * v for s, v in marks)
         return eq, sum(v for _, v in marks)
 
@@ -222,11 +245,12 @@ class _Book:
             return "long"
         return "short" if self.cfg.book == "long_short" else None
 
-    def _plan(self, i: int, eq: float, picks) -> list:
+    def _plan(self, i: int, picks, limit=np.inf) -> list:
         """Orders for i+1's open, in order of picks, under the slot and gross caps."""
+        eq, _ = self._equity(i, causal=True)
         staying = [t for t in self.open if not t.pending]
-        free = self.slots[i] - len(staying)
-        gross = sum(t.units * self.c_ff[i, t.j] for t in staying)
+        free = min(self.slots[i] - len(staying) if self.slot_cap else np.inf, limit)
+        gross = sum(self._value(i, t, True) for t in staying)
         orders = []
         for j in picks:
             if len(orders) >= free:
@@ -265,7 +289,7 @@ class _Book:
             side = self._side(i)
             if side and i < self.i1:
                 sign = 1 if side == "long" else -1
-                orders = self._plan(i, eq, picker(self, i, side))
+                orders = self._plan(i, *picker(self, i, side))
             out[i - self.i0] = (eq, self.traded / eq, 1.0 - gross / eq)
         prev = np.concatenate(([START_EQUITY], out[:-1, 0]))
         return pd.DataFrame({"equity": out[:, 0], "ret": out[:, 0] / prev - 1.0, "turnover": out[:, 1],
@@ -298,19 +322,17 @@ def _real_picker(book: _Book, i: int, side: str):
     s = book.strength[side][i]
     cand = np.flatnonzero(~np.isnan(s) & ~book.held())
     # highest strength first, ties by slug ascending
-    return cand[np.lexsort((book.cols[cand], -s[cand]))]
+    return cand[np.lexsort((book.cols[cand], -s[cand]))], np.inf
 
 
 def _random_picker(counts: dict, rng):
     def pick(book: _Book, i: int, side: str):
         n = counts.get((book.dates[i + 1], side), 0)
         if n == 0:
-            return []
-        ok = book.univ[i] & ~book.jump[i] & ~book.held() & ~np.isnan(book.o[i + 1]) & (book.atr[i] > 0)
-        if side == "short":
-            ok &= book.short_ok[i]
-        cand = np.flatnonzero(ok)
-        return rng.permutation(cand)[:n]
+            return [], 0
+        ok = book.elig[side][i] & ~book.held() & ~np.isnan(book.o[i + 1]) & (book.atr[i] > 0)
+        # the whole shuffled pool: a pick blocked by the gross cap passes to the next coin
+        return rng.permutation(np.flatnonzero(ok)), n
     return pick
 
 
@@ -320,11 +342,13 @@ def _counts(trades: pd.DataFrame, dates) -> pd.DataFrame:
 
 
 def simulate(inp, feat, config: Config, start, end, funding: float = 0.10, cost: float = 0.002,
-             random_seed: int | None = None, open_counts: pd.DataFrame | None = None) -> Result:
+             random_seed: int | None = None, open_counts: pd.DataFrame | None = None,
+             random_slot_cap: bool = True) -> Result:
     """Run one config from start to end (inclusive).
 
     With random_seed, each day opens as many random eligible coins per side as the real run opened
-    (open_counts; computed by a real run first when not given), with the same sizing and exits.
+    (open_counts; computed by a real run first when not given), with the same gates, sizing and exits.
+    random_slot_cap=False lets the random book exceed its regime slots to hit the counts exactly.
     """
     if config.book not in ("long", "long_short"):
         raise ValueError(f"unknown book {config.book!r}")
@@ -336,7 +360,7 @@ def simulate(inp, feat, config: Config, start, end, funding: float = 0.10, cost:
         if random_seed is None:
             return Result(eq, trades, counts, config)
         open_counts = counts
-    book = _Book(inp, feat, config, start, end, funding, cost)
+    book = _Book(inp, feat, config, start, end, funding, cost, slot_cap=random_slot_cap)
     want = {(d, side): int(n) for side in ("long", "short") for d, n in open_counts[side].items() if n}
     eq = book.run(_random_picker(want, np.random.default_rng(random_seed)))
     trades = book.trades()

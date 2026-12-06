@@ -7,6 +7,7 @@ import pytest
 
 from portfolio.metrics import metrics
 from signals import sim
+from signals.data import raw_jump
 from signals.sim import Config, simulate
 
 FEE = 0.002
@@ -22,6 +23,8 @@ class Market:
         self.px = {"open": w(100.0), "high": w(101.0), "low": w(99.0), "close": w(100.0)}
         self.atr, self.ma50 = w(5.0), w(50.0)
         self.strength = {"long": w(np.nan), "short": w(np.nan)}
+        self.grade, self.dd90 = w(50.0), w(-0.5)
+        self.raw = {}  # (day, slug, field) -> raw value that differs from the cleaned one
         self.shortable = w(1.0).astype(bool)
         self.universe = w(1.0).astype(bool)
         self.btc = pd.DataFrame({"btc_close": 2.0, "btc_ma200": 1.0, "btc_vol30": 0.01, "btc_vol30_p80": 0.02},
@@ -39,10 +42,14 @@ class Market:
 
     def build(self, monkeypatch):
         p = {k: v.copy() for k, v in self.px.items()}
-        inp = SimpleNamespace(**p, **{f"{k}_c": v for k, v in p.items()}, volume=p["close"] * 0 + 1e6,
-                              raw_jump=self.universe & False, universe=self.universe, shortable=self.shortable,
-                              grades=pd.DataFrame(columns=["slug", "date", "grade"]))
-        feat = {"atr14": self.atr, "ma50": self.ma50, "btc": self.btc, "breadth50": pd.Series(0.6, index=self.idx)}
+        for (d, slug, k), v in self.raw.items():
+            p[k].loc[self.idx[d], slug] = v
+        grades = self.grade.stack().rename("grade").rename_axis(["date", "slug"]).reset_index()
+        inp = SimpleNamespace(**p, **{f"{k}_c": v.copy() for k, v in self.px.items()}, volume=p["close"] * 0 + 1e6,
+                              raw_jump=raw_jump(p["close"]), universe=self.universe, shortable=self.shortable,
+                              grades=grades[["slug", "date", "grade"]])
+        feat = {"atr14": self.atr, "ma50": self.ma50, "dd90": self.dd90, "btc": self.btc,
+                "breadth50": pd.Series(0.6, index=self.idx)}
         monkeypatch.setattr(sim, "_strength", lambda inp_, feat_, kind, side, floor: self.strength[side])
         return inp, feat
 
@@ -313,3 +320,85 @@ def test_real_data_2019_equity_matches_trade_log():
     gap = res.equity["equity"].iloc[-1] - 100 - res.trades["pnl"].sum()
     assert abs(gap) < 1e-6 * 100
     assert set(metrics(res.equity)) >= {"sharpe", "max_dd"}
+
+
+def test_random_mode_uses_the_real_gates(monkeypatch):
+    m = random_market()
+    slugs = m.slugs
+    m.grade.loc[:, slugs[4:]] = 40.0  # under the long floor
+    m.grade.loc[:, "c04"] = np.nan  # a missing grade fails the floor
+    m.dd90.loc[:, slugs[6:]] = -0.1  # with grade 40 >= 30: fails the short filter
+    cfg = Config(regime="A", entry="R", k=2.0, risk_floor=50.0, book="long_short")
+    real = m.run(monkeypatch, cfg)
+    longs, shorts = set(), set()
+    for seed in range(20):
+        tr = m.run(monkeypatch, cfg, random_seed=seed, open_counts=real.open_counts).trades
+        longs |= set(tr.loc[tr["side"] == "long", "slug"])
+        shorts |= set(tr.loc[tr["side"] == "short", "slug"])
+    assert longs == {"c00", "c01", "c02", "c03"}
+    assert shorts == {"c00", "c01", "c02", "c03", "c04", "c05"}
+
+
+def sized_entry(monkeypatch, raw_close_aaa=None):
+    m = Market()
+    m.signal(2, "aaa")
+    m.signal(5, "bbb")
+    if raw_close_aaa is not None:
+        m.raw[(5, "aaa", "close")] = raw_close_aaa
+    return m.run(monkeypatch).trades.set_index("slug").loc["bbb", "units"]
+
+
+def test_bad_print_on_held_coin_does_not_change_new_size(monkeypatch):
+    base = sized_entry(monkeypatch)
+    assert base == pytest.approx(0.01 * (100 - FEE * 10) / 10)
+    assert sized_entry(monkeypatch, 5000.0) == pytest.approx(base)  # a jump day keeps the last good raw close
+
+
+def test_sizing_marks_on_raw_not_cleaned_close(monkeypatch):
+    # raw 60 is not a jump, so it is the causal mark even though the cleaned close stays 100
+    assert sized_entry(monkeypatch, 60.0) == pytest.approx(0.01 * (100 - FEE * 10 - 0.1 * 40) / 10)
+
+
+def test_one_r_flag_ignores_bad_raw_high(monkeypatch):
+    m = Market(n=30)
+    m.signal(2, "aaa")
+    m.raw[(4, "aaa", "high")] = 2000.0  # over 10x the previous raw close
+    t = one(m.run(monkeypatch))
+    assert (t.exit_date, t.reason) == (m.idx[25], "time")
+
+
+def test_random_slot_cap_option(monkeypatch):
+    slugs = [f"s{i:02d}" for i in range(20)]
+    m = Market(n=12, slugs=slugs)
+    m.btc["btc_vol30"] = 0.05  # regime B, high vol: 5 slots
+    for s in slugs[:5]:
+        m.signal(2, s)
+        m.ma50.loc[m.idx[3], s] = 200.0  # the real picks leave at day 4's open
+    for s in slugs[5:10]:
+        m.signal(4, s)
+    cfg = Config(regime="B", entry="R", k=2.0, risk_floor=None, book="long")
+    real = m.run(monkeypatch, cfg)
+    assert real.open_counts["long"].sum() == 10
+    capped = m.run(monkeypatch, cfg, random_seed=3, open_counts=real.open_counts)
+    free = m.run(monkeypatch, cfg, random_seed=3, open_counts=real.open_counts, random_slot_cap=False)
+    assert capped.shortfall > 0
+    assert free.shortfall == 0 and len(free.trades) == 10
+
+
+def test_random_pick_blocked_by_gross_cap_passes_to_next_coin(monkeypatch):
+    slugs = [f"s{i:02d}" for i in range(15)]
+    m = Market(slugs=slugs)
+    m.atr.loc[:, :] = 2.4  # 20%-capped trades, as in test_gross_cap_skips_entry
+    m.atr.loc[:, "s10"] = 100.0  # the only late coin small enough to fit under 200%
+    m.universe.loc[:m.idx[3], slugs[10:]] = False
+    for s in slugs[:10]:
+        m.signal(2, s)
+        for d in range(4, 30):
+            m.bar(d, s, 95.5, 96, 95.5, 95.5)
+    m.ma50.loc[m.idx[4], "s00"] = 96.0
+    m.signal(4, "s10")
+    real = m.run(monkeypatch)
+    assert "s10" in set(real.trades["slug"])
+    for seed in range(8):
+        res = m.run(monkeypatch, random_seed=seed, open_counts=real.open_counts)
+        assert res.shortfall == 0 and "s10" in set(res.trades["slug"])

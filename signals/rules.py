@@ -83,16 +83,22 @@ def _raw(feat, inp, kind: str, side: str) -> pd.DataFrame:
     raise ValueError(f"unknown entry kind {kind!r}")
 
 
-def _single(feat, inp, kind: str, side: str, risk_floor) -> pd.DataFrame:
-    s = _raw(feat, inp, kind, side)
-    ok = _allowed(inp, s, side)
-    grade = _grades(inp, s)
+def eligible(feat, inp, side: str, risk_floor, like: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Every non-signal gate on an entry: universe, raw_jump, shortable, the long floor, the short filter."""
+    like = feat["ma50"] if like is None else like
+    ok = _allowed(inp, like, side)
+    grade = _grades(inp, like)
     if side == "long":
         if risk_floor is not None:
             ok &= grade >= risk_floor
     else:
-        ok &= (feat["dd90"].reindex_like(s) <= SHORT_DD) | (grade < SHORT_GRADE)
-    return s.where(ok)
+        ok &= (feat["dd90"].reindex_like(like) <= SHORT_DD) | (grade < SHORT_GRADE)
+    return ok
+
+
+def _single(feat, inp, kind: str, side: str, risk_floor) -> pd.DataFrame:
+    s = _raw(feat, inp, kind, side)
+    return s.where(eligible(feat, inp, side, risk_floor, s))
 
 
 def entries(feat, inp, kind: str, side: str, risk_floor: float | None) -> pd.DataFrame:
