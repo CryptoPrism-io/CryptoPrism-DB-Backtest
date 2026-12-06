@@ -8,7 +8,7 @@ import json
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path
 
@@ -69,7 +69,7 @@ def grid_configs(st: Setting) -> list[Config]:
 
 def frozen_for(st: Setting, base: Config) -> Config:
     floor = {"any": base.risk_floor, "none": None, "50": 50.0}[st.floor]
-    return Config(base.regime, base.entry, st.k if st.k is not None else base.k, floor, base.book)
+    return replace(base, k=st.k if st.k is not None else base.k, risk_floor=floor)
 
 
 # workers -------------------------------------------------------------------------------------

@@ -35,12 +35,14 @@ class Config:
     k: float = 2.0
     risk_floor: float | None = None
     book: str = "long"
+    rank: str | None = None  # research only (signals.ranks): reorder long candidates; None keeps the rule's strength
 
     @property
     def name(self) -> str:
         floor = "none" if self.risk_floor is None else f"{self.risk_floor:g}"
         book = "L" if self.book == "long" else "LS"
-        return f"{self.regime}-{self.entry}-k{self.k:g}-f{floor}-{book}"
+        name = f"{self.regime}-{self.entry}-k{self.k:g}-f{floor}-{book}"
+        return name if self.rank is None else f"{name}-r{self.rank}"
 
 
 @dataclass
@@ -93,6 +95,14 @@ def _strength(inp, feat, kind, side, floor):
     return _cached(inp, feat, ("strength", kind, side, floor), lambda: entries(feat, inp, kind, side, floor))
 
 
+def _long_strength(inp, feat, cfg):
+    s = _strength(inp, feat, cfg.entry, "long", cfg.risk_floor)
+    if cfg.rank is None:
+        return s
+    from signals.ranks import rescore
+    return _cached(inp, feat, ("rank", cfg.entry, cfg.risk_floor, cfg.rank), lambda: rescore(feat, inp, s, cfg.rank))
+
+
 def _eligible(inp, feat, side, floor):
     """The real book's non-signal gates (rules.eligible), for the random control."""
     return _cached(inp, feat, ("eligible", side, floor), lambda: eligible(feat, inp, side, floor))
@@ -131,7 +141,7 @@ class _Book:
         self.slots = reg["slots"].fillna(0).to_numpy(int)
         if slots is not None:  # scale the regime's slot count, so regime B's halving keeps its ratio
             self.slots = self.slots * int(slots) // SLOTS
-        self.strength = {"long": _arr(_strength(inp, feat, cfg.entry, "long", cfg.risk_floor), idx, cols)}
+        self.strength = {"long": _arr(_long_strength(inp, feat, cfg), idx, cols)}
         self.elig = {"long": _arr(_eligible(inp, feat, "long", cfg.risk_floor), idx, cols, bool, False)}
         if cfg.book == "long_short":
             self.strength["short"] = _arr(_strength(inp, feat, cfg.entry, "short", None), idx, cols)
