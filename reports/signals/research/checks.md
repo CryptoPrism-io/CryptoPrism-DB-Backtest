@@ -37,13 +37,14 @@ Data sealed at 2025-11-30. Each check changes one setting. The walk-forward long
 - Full bar passed in: book size 5 slots (walk-forward).
 - One pass in 22 rows, on a setting that fails for the frozen config, is not a sign of a robust edge. Trying the bar many ways makes one pass likely by luck.
 
-### Is the edge in the entries or in the exits and regime?
+### Is the edge in the entries or in the exits and regime? (frozen config, in-sample)
 
 - All three rows keep the frozen config's exits, stops, sizing and BTC regime; only the entry changes.
-- Random entries (same day and count as the real trades, random coin) score Sharpe 0.86 with drawdown -19.3%. That already beats bitcoin (0.69, -81.5%).
+- Random entries (same day and count as the real trades, random coin) score Sharpe 0.86 with drawdown -19.3%. In this in-sample run that beats bitcoin (0.69, -81.5%).
 - Filling every free slot with no signal trades 533 times a year instead of 58 and drops to Sharpe 0.25, drawdown -56.0%.
 - Breakout entries score 1.24 and beat 98% of the 200 random books over the whole period, but only 3 of 8 single years.
-- Reading: the BTC bull regime and the exits alone are not enough: filling every slot with them scores 0.25, below BTC. The breakout signal does the work. Its timing (rare entries, cash otherwise) lifts the book to 0.86 even with random coins, and its coin choice adds about 0.4 Sharpe more over 2018–2025, but that coin gain is not steady from year to year. Part of the fill row's drop is cost: it trades about 9x more.
+- Reading, in-sample: the frozen config was picked as the best of 180 by Sharpe over 2014–2025, which includes every test year, so its breakout days are chosen in-sample and these rows are not out-of-sample evidence. Within it, filling every slot scores 0.25, below BTC; random coins on its breakout days score 0.86; its own coins add about 0.4 Sharpe more, not steadily from year to year. Part of the fill row's drop is cost: it trades about 9x more.
+- Out of sample: the walk-forward random books copy the walk-forward picks' breakout days. Their whole-period median Sharpe is 0.73 (0.69 without the slot cap), about bitcoin's 0.69. So breakout timing alone is not shown to beat bitcoin on Sharpe. The walk-forward book scores 0.99 with drawdown -31.1% against bitcoin's -81.5%, but its coins beat the random median in only 4 of 8 years.
 
 ## Notes
 

@@ -30,9 +30,12 @@ def _dates_after_seal(html: str) -> list[str]:
 def test_page_renders_from_committed_reports_without_post_seal_dates(series):
     html = page.render(page.REPORTS, series)
     assert _dates_after_seal(html) == []
-    assert "The breakout timing beats Bitcoin with a third of the drawdown," in html
-    assert "but which coin it picks is not yet proven." in html
-    assert "Timing proven, coin choice not yet proven" in html
+    assert "Lower risk than holding Bitcoin in our tests; <em>coin picks not yet proven better than random.</em>" in html
+    assert html.count("Lower risk than holding Bitcoin in our tests; coin picks not yet proven better than random.") == 1
+    assert "0.99" in html and "−31.1%" in html and "38% of Bitcoin" in html and "0.73" in html
+    assert "a third" not in html and "Timing proven" not in html and "timing does the work" not in html
+    assert "close × volume" in html and "normal volume" not in html
+    assert ("The median path of the random books has a worst drawdown of" in html) == (series is not None)
     assert "stays sealed" in html and "Dec 2025 to Dec 2026" in html
     assert "#fff" not in html.lower() and "#000" not in html
     assert re.findall(r'(?:src|href)="(https?://[^"]+)"', html) == [

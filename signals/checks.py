@@ -266,7 +266,8 @@ def write_checks(path: Path, out: dict, runtime: float, workers: int) -> None:
          "Test 1 needs the book to beat the random median in all but 2 of the years tested.", ""]
     L += _table(pd.DataFrame(rows))
     L += ["", "## What holds and what breaks", ""]
-    L += reading(by, ent)
+    bar_path = path.parent / "bar.json"
+    L += reading(by, ent, json.loads(bar_path.read_text()) if bar_path.exists() else None)
     L += ["", "## Notes", "",
           "- k = 4 is outside the 180-config grid. Its walk-forward pool is the 30 long-only configs with k = 4.",
           "- k = 2, floor off and floor on re-pick from the long-only configs with that value only. "
@@ -286,7 +287,7 @@ def write_checks(path: Path, out: dict, runtime: float, workers: int) -> None:
     path.write_text("\n".join(L) + "\n")
 
 
-def reading(by: dict, ent) -> list[str]:
+def reading(by: dict, ent, bar: dict | None = None) -> list[str]:
     L = []
     held1 = [k for (k, b), r in by.items() if r["test1"]]
     b23 = [(k, b) for (k, b), r in by.items() if not (r["test2"] and r["test3"])]
@@ -308,21 +309,31 @@ def reading(by: dict, ent) -> list[str]:
     if ent:
         f, r, a = ent
         beat = float(np.mean(np.asarray(r["seed_sharpes"]) < f["sharpe"]))
-        L += ["", "### Is the edge in the entries or in the exits and regime?", "",
+        L += ["", "### Is the edge in the entries or in the exits and regime? (frozen config, in-sample)", "",
               f"- All three rows keep the frozen config's exits, stops, sizing and BTC regime; only the entry changes.",
               f"- Random entries (same day and count as the real trades, random coin) score Sharpe {_num(r['sharpe'])} "
-              f"with drawdown {_pct(r['max_dd'])}. That already beats bitcoin ({_num(f['btc_sharpe'])}, "
+              f"with drawdown {_pct(r['max_dd'])}. In this in-sample run that beats bitcoin ({_num(f['btc_sharpe'])}, "
               f"{_pct(f['btc_max_dd'])}).",
               f"- Filling every free slot with no signal trades {a['trades_per_year']:.0f} times a year instead of "
               f"{f['trades_per_year']:.0f} and drops to Sharpe {_num(a['sharpe'])}, drawdown {_pct(a['max_dd'])}.",
               f"- Breakout entries score {_num(f['sharpe'])} and beat {beat:.0%} of the {len(r['seed_sharpes'])} random "
               f"books over the whole period, but only {f['test1_years']} of 8 single years.",
-              "- Reading: the BTC bull regime and the exits alone are not enough: filling every slot with them "
-              f"scores {_num(a['sharpe'])}, below BTC. The breakout signal does the work. Its timing (rare entries, "
-              f"cash otherwise) lifts the book to {_num(r['sharpe'])} even with random coins, and its coin choice adds "
-              f"about {f['sharpe'] - r['sharpe']:.1f} Sharpe more over 2018–2025, but that coin gain is not steady "
-              "from year to year. Part of the fill row's drop is cost: it trades about "
-              f"{a['trades_per_year'] / max(f['trades_per_year'], 1):.0f}x more."]
+              "- Reading, in-sample: the frozen config was picked as the best of 180 by Sharpe over 2014–2025, "
+              "which includes every test year, so its breakout days are chosen in-sample and these rows are not "
+              f"out-of-sample evidence. Within it, filling every slot scores {_num(a['sharpe'])}, below BTC; random "
+              f"coins on its breakout days score {_num(r['sharpe'])}; its own coins add about "
+              f"{f['sharpe'] - r['sharpe']:.1f} Sharpe more, not steadily from year to year. Part of the fill row's "
+              f"drop is cost: it trades about {a['trades_per_year'] / max(f['trades_per_year'], 1):.0f}x more."]
+        if bar:
+            t1, t2, t3 = bar["test1"], bar["test2"], bar["test3"]
+            L.append(
+                "- Out of sample: the walk-forward random books copy the walk-forward picks' breakout days. Their "
+                f"whole-period median Sharpe is {_num(t1['whole_period_random_median_sharpe'])} "
+                f"({_num(bar['uncapped_check']['whole_period_random_median_sharpe'])} without the slot cap), about "
+                f"bitcoin's {_num(t2['btc_sharpe'])}. So breakout timing alone is not shown to beat bitcoin on Sharpe. "
+                f"The walk-forward book scores {_num(t2['book_sharpe'])} with drawdown {_pct(t3['book_max_dd'])} "
+                f"against bitcoin's {_pct(t3['btc_max_dd'])}, but its coins beat the random median in only "
+                f"{t1['n_years']} of {len(t1['detail'])} years.")
     return L
 
 

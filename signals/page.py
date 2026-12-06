@@ -27,7 +27,6 @@ SERIES_CACHE = Path("data/signals/page/series.parquet")
 DEFAULT_OUT = Path.home() / "cryptoprism-signals" / "index.html"
 TEST_START = "2018-01-01"
 SERIES_COLS = ["book", "btc", "rand_p10", "rand_p50", "rand_p90"]
-FRACTIONS = {2: "half", 3: "a third", 4: "a quarter", 5: "a fifth"}
 ENTRY_NAMES = {"B": "Breakout", "P": "Trend pullback", "S": "Relative strength", "R": "Reversal",
                "ALL": "All four, ranked"}
 SOURCE_NAMES = {"frozen": "Frozen config, 2014–2025", "picks": "Yearly picks, own year, 2018–2025"}
@@ -253,34 +252,46 @@ def btc_cagr(verdict: str) -> float | None:
     return float(m.group(1).replace("−", "-")) / 100 if m else None
 
 
-def fraction_word(ratio: float) -> str:
-    n = round(1 / ratio) if ratio > 0 else 0
-    return FRACTIONS.get(n, f"{ratio * 100:.0f}%") if abs(1 / ratio - n) < 0.5 else f"{ratio * 100:.0f}%"
+LABEL = "Lower risk than holding Bitcoin in our tests; coin picks not yet proven better than random."
 
 
-def lead(r: dict) -> tuple[str, str, list[str]]:
+def median_path(series: pd.DataFrame | None) -> tuple[float, float, float] | None:
+    """Max drawdown and end value of the random books' day-by-day median path, and Bitcoin's end value."""
+    if series is None:
+        return None
+    m = series["rand_p50"]
+    return float((m / m.cummax() - 1).min()), float(m.iloc[-1]), float(series["btc"].iloc[-1])
+
+
+def lead(r: dict, series: pd.DataFrame | None = None) -> tuple[str, str, list[str]]:
     b = r["bar"]
     t1, t2, t3 = b["test1"], b["test2"], b["test3"]
-    e = entries_rows(r)
     n = len(t1["detail"])
     btc_s = t2["btc_sharpe"]
-    timing = e["random"]["sharpe"] > btc_s and e["fill"]["sharpe"] < e["random"]["sharpe"]
+    rand_s = t1["whole_period_random_median_sharpe"]
+    rand_u = b["uncapped_check"]["whole_period_random_median_sharpe"]
     if b["verdict"] == "yes":
         plain, quiet = "The breakout signals pass all three tests,", "timing and coin choice both."
-    elif timing and t2["pass"] and t3["pass"] and not t1["pass"]:
-        frac = fraction_word(t3["book_max_dd"] / t3["btc_max_dd"])
-        plain, quiet = f"The breakout timing beats Bitcoin with {frac} of the drawdown,", \
-            "but which coin it picks is not yet proven."
+    elif t2["pass"] and t3["pass"] and not t1["pass"]:
+        plain, quiet = LABEL.split("; ")[0] + ";", LABEL.split("; ")[1]
     else:
         k = sum(t["pass"] for t in (t1, t2, t3))
         plain, quiet = "The breakout signals do not pass the bar:", f"{k} of 3 tests pass."
+    ratio = t3["book_max_dd"] / t3["btc_max_dd"]
+    mp = median_path(series)
+    rand_tail = "" if mp is None else (
+        f" The median path of the random books has a worst drawdown of {pct(mp[0])} and grows 100 to "
+        f"{mp[1]:.0f}, where Bitcoin grows 100 to {mp[2]:.0f}.")
     reasons = [
-        f"The walk-forward book's Sharpe is {num(t2['book_sharpe'])} against Bitcoin's {num(btc_s)}, and its worst "
-        f"drawdown is {pct(t3['book_max_dd'])} against {pct(t3['btc_max_dd'])} (2018 to 2025, with costs).",
-        f"Random coins bought on the same breakout days still score {num(e['random']['sharpe'])}. Filling every free "
-        f"slot with no signal scores {num(e['fill']['sharpe'])}. So the timing does the work.",
-        f"The coins it picks beat random coins in only {t1['n_years']} of {n} years, and {t1['need']} are needed. "
-        "So coin choice is not yet proven.",
+        f"Out of sample (walk-forward, 2018 to 2025, with costs), the book's Sharpe is {num(t2['book_sharpe'])} "
+        f"against Bitcoin's {num(btc_s)}, and its worst drawdown is {pct(t3['book_max_dd'])} against "
+        f"{pct(t3['btc_max_dd'])}, {ratio * 100:.0f}% of Bitcoin's.",
+        f"Random coins bought on the walk-forward book's breakout days have a median Sharpe of {num(rand_s)} "
+        f"({num(rand_u)} without the slot cap). That is about Bitcoin's {num(btc_s)}, with a much smaller "
+        f"drawdown.{rand_tail}",
+        f"The coins it picks beat the random median in {t1['n_years']} of {n} years, and {t1['need']} are needed. "
+        f"Over the whole period they add about {t2['book_sharpe'] - rand_s:.2f} Sharpe ({num(t2['book_sharpe'])} vs "
+        f"{num(rand_s)}), but not year by year. So coin choice is not yet proven.",
     ]
     return plain, quiet, reasons
 
@@ -289,9 +300,11 @@ def ships(r: dict) -> str:
     f = r["frozen"]
     floor = "none" if f["risk_floor"] is None else f"{f['risk_floor']:g}"
     m = f["metrics_2014_2025"]
+    t2, t3 = r["bar"]["test2"], r["bar"]["test3"]
     rules = [
         "Market mode: bull when Bitcoin closes above its 200-day average, bear otherwise. No new entries in bear mode.",
-        "Entry: a breakout, a close above the 55-day high on 1.5 times normal volume after a calm base.",
+        "Entry: a breakout, a close above the 55-day high after a calm base, with the 5-day vs 50-day ratio of "
+        "close × volume at least 1.5 (volume is already in USD, so this also rises with price).",
         f"Risk filter: Prism grade at least {floor}.",
         f"Stop: {f['k']:g} times the 14-day ATR below entry, trailed after a partial profit at 2R. "
         "Exit after 21 days without +1R, on a trend break, or when the mode turns bear.",
@@ -302,10 +315,13 @@ def ships(r: dict) -> str:
         ("keep", "Entry window and watchlist",
          "Each day: the market mode, whether the entry window is open (a bull day with at least one eligible "
          "breakout), and when it is open, today's breakout coins with entry zone, stop, trail rule and size. "
-         "Label: <b class=lbl>Timing proven, coin choice not yet proven</b>.", ""),
+         f"Label: <b class=lbl>{esc(LABEL)}</b> Out of sample the walk-forward book scores Sharpe "
+         f"{num(t2['book_sharpe'])} with max drawdown {pct(t3['book_max_dd'])}, against Bitcoin's "
+         f"{num(t2['btc_sharpe'])} and {pct(t3['btc_max_dd'])}.", ""),
         ("keep", f"Frozen rules <code>{esc(f['config'])}</code>",
-         f"Chosen before any forward data, by the best with-cost Sharpe over 2014–2025: Sharpe {num(m['sharpe'])}, "
-         f"CAGR {pct(m['cagr'])}, max drawdown {pct(m['max_dd'])}. In plain words:",
+         f"Chosen before any forward data, as the best of 180 by with-cost Sharpe over 2014–2025. That is in-sample, "
+         f"since the window holds every test year: Sharpe {num(m['sharpe'])}, CAGR {pct(m['cagr'])}, max drawdown "
+         f"{pct(m['max_dd'])}. In plain words:",
          '<ul class="rules">' + "".join(f"<li>{esc(x)}</li>" for x in rules) + "</ul>"),
         ("review", "The forward sample stays sealed",
          f"Data after {nice_date(SEAL_DATE.date().isoformat())} (Dec 2025 to Dec 2026) has not been read. "
@@ -395,10 +411,13 @@ def entries_table(r: dict) -> str:
     heads = ["Entry", "Sharpe 2018–25", "Max drawdown", "CAGR", "Trades a year"]
     rows = [[f'<td data-l="{h}"{" class=n" if i else ""}>{c}</td>' for i, (h, c) in enumerate(zip(heads, row))] for row in rows]
     out = table(heads, rows, (1, 2, 3, 4)).replace("<table>", '<table class="stack">', 1)
-    note = (f"All rows keep the frozen config's exits, stops, sizing and Bitcoin mode; only the entry changes. "
+    note = ("In-sample: the frozen config was chosen as the best of 180 over 2014–2025, which holds every test "
+            "year, so these rows are not out-of-sample evidence. The out-of-sample version is the walk-forward random "
+            f"median, {num(r['bar']['test1']['whole_period_random_median_sharpe'])}, in the bar above. "
+            f"All rows keep the frozen config's exits, stops, sizing and Bitcoin mode; only the entry changes. "
             f"Breakout entries beat {share * 100:.0f}% of the {len(beat)} random books over the whole period, "
-            f"but only {e['breakout']['test1_years']} of 8 single years. The coin choice adds about "
-            f"{e['breakout']['sharpe'] - e['random']['sharpe']:.1f} Sharpe on top of the timing. "
+            f"but only {e['breakout']['test1_years']} of 8 single years. In this in-sample run the coin choice adds "
+            f"about {e['breakout']['sharpe'] - e['random']['sharpe']:.1f} Sharpe over random coins on the same days. "
             "Part of the fill row's drop is cost: it trades about 9 times as often.")
     return out + f'<p class="note" style="margin-top:12px">{esc(note)}</p>'
 
@@ -480,18 +499,18 @@ def limits(r: dict) -> str:
 
 def render(root: Path = REPORTS, series: pd.DataFrame | None = None) -> str:
     r = load_reports(root)
-    plain, quiet, reasons = lead(r)
+    plain, quiet, reasons = lead(r, series)
     seal = nice_date(SEAL_DATE.date().isoformat())
     when = (f'<div class="when"><span><b>Test period</b> 1 Jan 2018 to {seal}</span>'
             f'<span><b>Book</b> walk-forward, long only</span><span><b>Costs</b> 0.2% a side</span>'
             f'<span><b>Random books</b> n = {r["bar"]["seeds"]}</span></div>')
     top = (f'<div class="prose"><p class="lead">{esc(plain)} <em>{esc(quiet)}</em></p>'
            f'<ul class="reasons">{"".join(f"<li>{esc(x)}</li>" for x in reasons)}</ul>'
-           '<p class="deck">The rules failed the full bar, so only the proven part ships: the entry window and its '
-           "watchlist. Coin choice goes back to research for v2.</p>" + when + "</div>")
+           '<p class="deck">The rules failed the full bar. What ships is the entry window and its watchlist, under the '
+           "label above. Coin choice goes back to research for v2.</p>" + when + "</div>")
     parts = [top, section("What ships", ships(r)), section("The bar: three tests on the walk-forward book", bar_table(r)),
              *charts(series), section("Year by year: book, random median and Bitcoin", year_table(r)),
-             section("Entries or exits: where the edge comes from", entries_table(r)),
+             section("Entries or exits: frozen config, in-sample (2014–2025 choice)", entries_table(r)),
              section("Robustness: one setting changed at a time", robustness_table(r)),
              section("Per-entry trade stats", stats_table(r)),
              section("Top 10 and bottom 10 configs", configs_tables(r)),

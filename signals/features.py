@@ -69,6 +69,11 @@ def breadth50(close: pd.DataFrame, ma50: pd.DataFrame, universe: pd.DataFrame) -
 
 
 def features(inp) -> dict:
+    """Per-coin features on data dated <= t.
+
+    vol_ratio is the 5-day vs 50-day ratio of close × volume. Volume is already in USD, so this also rises with
+    price. It is kept as tested; changing it to plain volume would change the rule and needs new research.
+    """
     close, high, low, volume = inp.close, inp.high, inp.low, inp.volume
     f = {"atr14": _atr(high, low, close)}
     for n in (20, 50, 200):
