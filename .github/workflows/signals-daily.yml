@@ -2,7 +2,10 @@ name: Signals daily
 
 on:
   schedule:
-    - cron: "30 3 * * *" # 03:30 UTC, after DB-D's OHLCV pull (00:30 UTC chain)
+    # Every 2 hours: DB-D's "00:30 UTC" chain has been starting as late as ~08:00 UTC (GitHub
+    # schedule delays), so one fixed time could run before the day's prices land. Runs are
+    # idempotent and refuse rewinds, so a run with no new complete day rewrites the same rows.
+    - cron: "20 */2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
