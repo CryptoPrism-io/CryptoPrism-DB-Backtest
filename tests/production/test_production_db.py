@@ -165,7 +165,6 @@ def test_rerun_same_day_drops_rows_it_no_longer_has(fresh):
     assert s["signals_market"]["window_open"].tolist() == [False]
 
 
-
 def test_rerun_same_state(fresh):
     """prism_market, dmv_reads and prism_scores.why: written in the same transaction, rerun-identical, and a
     rerun of the day drops a read it no longer has; earlier days are kept."""
@@ -194,6 +193,15 @@ def test_rerun_same_state(fresh):
         db.upsert(fresh, bad)
     assert_same(state(fresh), s)
 
+    skipped = outputs(as_of="2026-12-06")
+    skipped.dmv_reads = None  # a failed extra: today's rows are kept, not deleted
+    db.upsert(fresh, skipped)
+    assert_same(state(fresh), s)
+    empty = outputs(as_of="2026-12-06")
+    empty.dmv_reads = empty.dmv_reads.iloc[:0]  # an empty frame still replaces the day
+    db.upsert(fresh, empty)
+    assert state(fresh)["dmv_reads"]["date"].astype(str).tolist() == ["2026-12-05", "2026-12-05"]
+
 
 def test_schema_adds_why_to_an_existing_prism_scores(fresh):
     with fresh.begin() as c:
@@ -208,6 +216,30 @@ def test_schema_adds_why_to_an_existing_prism_scores(fresh):
     assert list(ps.columns) == PRISM_COLUMNS
     assert ps["date"].astype(str).tolist() == ["2026-12-04", "2026-12-05", "2026-12-05", "2026-12-05"]
     assert pd.isna(ps["why"].iloc[0]) and ps["why"].iloc[1].startswith("Deep liquidity")
+    db.apply_schema(fresh)  # the column exists now: the catalog check skips the ALTER
+    assert list(state(fresh)["prism_scores"].columns) == PRISM_COLUMNS
+
+
+def test_failed_extra_keeps_the_day_and_signals_still_write(fresh, monkeypatch):
+    """A dmv_reads failure: the signals tables and prism_market are written and committed, today's earlier
+    dmv_reads rows survive (no delete), and the run exits 1."""
+    monkeypatch.setattr(daily, "MIN_COINS", 50)  # the synthetic market has 108 coins
+    monkeypatch.setattr(run.db, "engine_from_env", lambda: fresh)
+    load_ohlcv(fresh, market())
+    assert run.main(["--as-of", "2024-06-20"]) == 0
+    assert run.main(["--as-of", "2024-06-30"]) == 0
+    good = state(fresh)
+    assert (good["dmv_reads"]["date"].astype(str) == "2024-06-30").sum() > 50
+    with fresh.begin() as c:  # lose the day's signals rows, so the failing run must write them again
+        for t in ("signals_market", "signals_equity", "prism_market"):
+            c.exec_driver_sql(f"DELETE FROM {t} WHERE date = '2024-06-30'")
+
+    def boom(*args, **kwargs):
+        raise KeyError("strong")
+    monkeypatch.setattr(daily, "dmv_reads", boom)
+    assert run.main(["--as-of", "2024-06-30"]) == 1
+    assert_same(state(fresh), good)
+
 
 # reads --------------------------------------------------------------------------------------------
 

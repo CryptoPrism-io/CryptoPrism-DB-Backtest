@@ -155,7 +155,8 @@ def _log_revisions(c, equity: pd.DataFrame, live_start) -> None:
 
 def upsert(engine: Engine, outputs: Outputs, live_start=None) -> dict[str, int]:
     """Write the TABLES, and on the first run signals_meta's live_start, in one transaction: all or
-    nothing. as_of is the market row's date; live_start defaults to the first equity date (the simulator
+    nothing. A None table (a failed extra, Outputs.failed_extras) is skipped: no delete, no insert; an empty
+    frame still replaces the day's rows. as_of is the market row's date; live_start defaults to the first equity date (the simulator
     starts the book on it). The state rules (production.state) are checked again inside the transaction
     and raise StateError before anything is written."""
     as_of = pd.Timestamp(outputs.market["date"].iloc[0]).date()
@@ -173,6 +174,9 @@ def upsert(engine: Engine, outputs: Outputs, live_start=None) -> dict[str, int]:
         _log_revisions(c, outputs.equity, live_start)
         for table, field, columns, pk, date_col in TABLES:
             df = getattr(outputs, field)
+            if df is None:  # an extra that failed this run: keep what an earlier run of the day wrote
+                log.error("%s not computed this run: left untouched", table)
+                continue
             if date_col is not None:
                 if table in LIVE_WINDOW:
                     c.execute(text(f"DELETE FROM {table} WHERE {date_col} >= :d AND {date_col} <= :a"),

@@ -33,16 +33,21 @@ def git_sha() -> str:
         return "unknown"
 
 
+def _rows(df) -> str:
+    return "FAILED" if df is None else str(len(df))
+
+
 def summary(outputs, as_of, live_start, first_run, dry_run) -> str:
     with pd.option_context("display.width", 200, "display.max_columns", 20, "display.max_rows", 200):
         lines = [
             f"as_of={as_of.date()} live_start={live_start.date()} first_run={first_run} dry_run={dry_run}",
-            "rows: " + ", ".join(f"{name}={len(getattr(outputs, name))}"
+            "rows: " + ", ".join(f"{name}={_rows(getattr(outputs, name))}"
                                  for name in ("prism_scores", "market", "watchlist", "trades", "equity",
                                               "prism_market", "dmv_reads")),
             "graded coins: " + str(int((outputs.prism_scores["status"] == "graded").sum())),
             "market:", outputs.market.to_string(index=False),
-            "prism market:", outputs.prism_market.to_string(index=False),
+            "prism market:", _rows(None) if outputs.prism_market is None
+            else outputs.prism_market.to_string(index=False),
             "watchlist:",
             outputs.watchlist.drop(columns=["trail_rule", "label"]).to_string(index=False)
             if len(outputs.watchlist) else "(empty: window closed)",
@@ -90,7 +95,7 @@ def main(argv=None) -> int:
     print(summary(outputs, as_of, live_start, first_run, args.dry_run), flush=True)
     if args.dry_run:
         log.info("dry run: nothing written")
-        return 0
+        return _extras_status(outputs)
     db.apply_schema(engine)
     try:
         counts = db.upsert(engine, outputs, live_start)
@@ -100,6 +105,16 @@ def main(argv=None) -> int:
     print("written: " + ", ".join(f"{t}={n}" for t, n in counts.items()), flush=True)
     if first_run:
         print(f"first run: stored live_start = {live_start.date()} in signals_meta", flush=True)
+    return _extras_status(outputs)
+
+
+def _extras_status(outputs) -> int:
+    """1 when an extra failed (the signals were still written), so the Actions run shows red."""
+    failed = outputs.failed_extras
+    if failed:
+        print(f"::error::extras failed and were not written: {', '.join(failed)} (see the traceback above)",
+              flush=True)
+        return 1
     return 0
 
 

@@ -68,7 +68,18 @@ CREATE TABLE IF NOT EXISTS signals_meta (
 );
 
 -- Added 2026-12-07 (additive only).
-ALTER TABLE prism_scores ADD COLUMN IF NOT EXISTS why text;
+-- The catalog check comes first, so the steady state takes no lock on the live table; the one real ALTER
+-- gives up after 10 s instead of queueing every reader behind it.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'prism_scores'
+                     AND column_name = 'why') THEN
+        SET LOCAL lock_timeout = '10s';
+        ALTER TABLE prism_scores ADD COLUMN why text;
+    END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS prism_market (
     date         date             PRIMARY KEY,

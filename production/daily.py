@@ -86,6 +86,9 @@ WHY_PHRASES = {
 WEAK_BELOW = 50.0  # a part rank below this may be called weak; at or above it, strong (Ruling W1)
 
 
+EXTRAS = ("prism_market", "dmv_reads")
+
+
 class StaleData(Exception):
     """The OHLCV is late or partial: the job must write nothing."""
 
@@ -97,8 +100,13 @@ class Outputs:
     watchlist: pd.DataFrame
     trades: pd.DataFrame
     equity: pd.DataFrame
-    prism_market: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=PRISM_MARKET_COLUMNS))
-    dmv_reads: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=DMV_COLUMNS))
+    # The extras. None means "failed this run": the writer leaves the table untouched (see compute()).
+    prism_market: pd.DataFrame | None = field(default_factory=lambda: pd.DataFrame(columns=PRISM_MARKET_COLUMNS))
+    dmv_reads: pd.DataFrame | None = field(default_factory=lambda: pd.DataFrame(columns=DMV_COLUMNS))
+
+    @property
+    def failed_extras(self) -> list[str]:
+        return [name for name in EXTRAS if getattr(self, name) is None]
 
 
 @dataclass(frozen=True)
@@ -333,12 +341,22 @@ def _sim_tables(res, inp, live_start, as_of):
     return trades, equity
 
 
+def _guarded(name: str, build):
+    try:
+        return build()
+    except Exception:
+        log.exception("%s failed; the signals tables are still written and %s is left as it was", name, name)
+        return None
+
+
 def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *,
             first_seen: pd.Series, sha: str = "unknown", trend: TrendChoices | None = None) -> Outputs:
     """The tables for as_of. ohlcv must reach back to live_start - HISTORY_DAYS; first_seen is each slug's
     first date with close > 0 over its whole history (see first_seen()). trend defaults to the stored
-    choices (load_trend_choices())."""
-    trend = load_trend_choices() if trend is None else trend
+    choices (load_trend_choices()).
+
+    prism_market and dmv_reads are descriptive extras and must never stop the signals: each is computed in
+    a guarded block, and a failure logs the traceback and leaves that field None (Outputs.failed_extras)."""
     if rules.book != "long":
         raise ValueError(f"only long books ship, got {rules.name}")
     as_of, live_start = pd.Timestamp(as_of), pd.Timestamp(live_start)
@@ -364,8 +382,9 @@ def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *
                                  **{c: day[p] for p, c in PART_COLUMNS.items()}, "why": why},
                                 columns=PRISM_COLUMNS)
     prism_scores = prism_scores.sort_values("slug", ignore_index=True)
-    prism_mkt = prism_market(as_of, g, parts[parts["date"] == as_of])
-    reads_day = dmv_reads(frame, day, first_seen, as_of, trend)
+    prism_mkt = _guarded("prism_market", lambda: prism_market(as_of, g, parts[parts["date"] == as_of]))
+    reads_day = _guarded("dmv_reads", lambda: dmv_reads(
+        frame, day, first_seen, as_of, load_trend_choices() if trend is None else trend))
 
     inp = inputs_from_ohlcv(frame, grades)
     if not inp.universe.loc[as_of].any():
