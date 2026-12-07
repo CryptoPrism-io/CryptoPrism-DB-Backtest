@@ -83,6 +83,7 @@ WHY_PHRASES = {
     "Drawdown": ("small drawdowns", "deep drawdowns"),
     "Tail risk": ("mild crash days", "heavy crash days"),
 }
+WEAK_BELOW = 50.0  # a part rank below this may be called weak; at or above it, strong (Ruling W1)
 
 
 class StaleData(Exception):
@@ -237,15 +238,24 @@ def prism_ranks(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
 
 
 def why_text(ranks) -> str | None:
-    """'{High} and {high}, but {low}.': the two highest part ranks and the lowest, in plain words. A missing
-    part is skipped and a tie keeps WHY_PHRASES' order. None with fewer than two parts."""
+    """'{strengths}, but {weakness}.' from the two highest part ranks and the lowest (Ruling W1: never claim
+    what the ranks do not support). A top part is a strength, named by its high phrase, only at rank >= 50;
+    with none it reads 'No standout strengths; {weakness}.' The lowest part takes its low phrase only below
+    50, else '{part} is its relative weak spot'. A missing part is skipped and a tie keeps WHY_PHRASES'
+    order. None with fewer than two parts; no weakness clause with only two."""
     have = [(p, float(ranks[p])) for p in WHY_PHRASES if p in ranks and pd.notna(ranks[p])]
     if len(have) < 2:
         return None
     order = sorted(have, key=lambda kv: -kv[1])
-    text = " and ".join(WHY_PHRASES[p][0] for p, _ in order[:2])
+    strengths = " and ".join(WHY_PHRASES[p][0] for p, r in order[:2] if r >= WEAK_BELOW)
+    weakness = None
     if len(order) > 2:
-        text += f", but {WHY_PHRASES[order[-1][0]][1]}"
+        p, r = order[-1]
+        weakness = WHY_PHRASES[p][1] if r < WEAK_BELOW else f"{p.lower()} is its relative weak spot"
+    if not strengths:
+        text = "No standout strengths" + (f"; {weakness}" if weakness else "")
+    else:
+        text = strengths + (f", but {weakness}" if weakness else "")
     return text[0].upper() + text[1:] + "."
 
 

@@ -56,8 +56,26 @@ def test_why_text_names_top2_and_bottom1():
         "Mild crash days and deep liquidity, but large swings."
     # a missing part is skipped; a tie keeps the fixed part order (Liquidity, Volatility, Drawdown, Tail risk)
     assert why_text({"Liquidity": 50, "Volatility": np.nan, "Drawdown": 50, "Tail risk": 60}) == \
-        "Mild crash days and deep liquidity, but deep drawdowns."
+        "Mild crash days and deep liquidity, but drawdown is its relative weak spot."
     assert why_text({"Liquidity": 50, "Volatility": np.nan, "Drawdown": np.nan, "Tail risk": np.nan}) is None
+
+
+def test_why_claims_only_what_the_ranks_support():
+    """Ruling W1: high phrases need rank >= 50, low phrases need rank < 50."""
+    # bitcoin-like: every part above the median, so the lowest is only a relative weak spot
+    assert why_text({"Liquidity": 62.8, "Volatility": 97.2, "Drawdown": 83.2, "Tail risk": 98.1}) == \
+        "Mild crash days and calm prices, but liquidity is its relative weak spot."
+    assert why_text({"Liquidity": 99, "Volatility": 70, "Drawdown": 60, "Tail risk": 55.5}) == \
+        "Deep liquidity and calm prices, but tail risk is its relative weak spot."
+    # every part below the median: no strengths are claimed
+    assert why_text({"Liquidity": 40, "Volatility": 30, "Drawdown": 20, "Tail risk": 10}) == \
+        "No standout strengths; heavy crash days."
+    # one strength only: the second-highest part (below 50) is not named as a strength
+    assert why_text({"Liquidity": 70, "Volatility": 40, "Drawdown": 30, "Tail risk": 20}) == \
+        "Deep liquidity, but heavy crash days."
+    # the normal case
+    assert why_text({"Liquidity": 90, "Volatility": 20, "Drawdown": 80, "Tail risk": 10}) == \
+        "Deep liquidity and small drawdowns, but heavy crash days."
 
 
 def test_why_is_stored_for_graded_coins_only(out):
