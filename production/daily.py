@@ -1,4 +1,4 @@
-"""The daily computation, pure (no database): OHLCV in, the five signals tables out.
+"""The daily computation, pure (no database): OHLCV in, the signals, Prism and DMV-read tables out.
 
 compute() runs the code the research tested: prism (universe, price parts, ranks, grade with the
 30/50/10/10 weights), signals.data.inputs_from_ohlcv, signals.features, signals.rules and
@@ -15,10 +15,22 @@ grades equal daily_grades(panel_fixed_0.5) on every day of 2025 (tests/productio
 Point in time: rows after as_of are dropped first. The frame starts at live_start - HISTORY_DAYS,
 a fixed start for the life of the launch, so ATR seeding and price cleaning do not move from one
 run to the next.
+
+Prism extras: `prism_scores.why` (why_text: the two highest part ranks and the lowest, one template) and a
+`prism_market` row per day (n_graded, crash_share from prism.grade.market_health on the raw-close
+drawdown_90, median grade).
+
+DMV reads (`dmv_reads`) call the trend research functions through one adapter, dmv_reads():
+window_features on the last TREND_LOOKBACK_DAYS of the frame (enough for its 14- and 90-day calendar
+windows, so the as_of values equal those from any longer history), graded_for_trend with the day's Prism
+ranks standing in for the research panel and first_seen standing in for the full OHLCV history, reads()
+with the stored long_share, and direction() with the stored strong cuts (reports/trend/choices.json, read
+at run time, never refit). The production ranks carry no DMV pillars, so reads()' old-DMV baseline
+columns come out NaN; they are not written.
 """
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -27,15 +39,20 @@ import pandas as pd
 
 from portfolio.data import W, daily_grades
 from prism.features import price_parts
-from prism.grade import grade, part_ranks
+from prism.grade import grade, market_health, part_ranks
 from prism.universe import daily_universe
 from signals.data import build_full, check_usd_volume, inputs_from_ohlcv
 from signals.features import BTC, features
 from signals.page import LABEL
 from signals.rules import entries, regime
 from signals.sim import MAX_NOTIONAL, RISK, TARGET_R, TIME_STOP_DAYS, Config, simulate
+from trend.direction import direction
+from trend.features import WINDOWS, window_features
+from trend.reads import graded_for_trend, reads
 
 FROZEN_RULES = Path("reports/signals/research/frozen_rules.json")
+TREND_CHOICES = Path("reports/trend/choices.json")
+TREND_LOOKBACK_DAYS = max(WINDOWS.values())  # a 90-day window ending on as_of plus the return into its first day
 LONG_SHARE = 0.5  # the blend the 30/50/10/10 weights were chosen on (panel_*_0.5)
 HISTORY_DAYS = 420
 FUNDING, COST = 0.10, 0.002
@@ -47,7 +64,9 @@ MIN_COVERAGE = 0.95  # Ruling S4: a day needs 95% of the previous day's coins
 
 log = logging.getLogger(__name__)
 
-PRISM_COLUMNS = ["date", "slug", "grade", "status", "liquidity", "volatility", "drawdown", "tail_risk"]
+PRISM_COLUMNS = ["date", "slug", "grade", "status", "liquidity", "volatility", "drawdown", "tail_risk", "why"]
+PRISM_MARKET_COLUMNS = ["date", "n_graded", "crash_share", "median_grade"]
+DMV_COLUMNS = ["date", "slug", "trend", "trend_quality", "risk_adj_return", "direction"]
 MARKET_COLUMNS = ["date", "mode", "window_open", "n_breakouts", "btc_close", "btc_ma200", "rules_version",
                   "stale_held", "coverage"]
 WATCHLIST_COLUMNS = ["date", "slug", "symbol", "strength", "ref_price", "atr14", "stop", "trail_rule",
@@ -57,6 +76,17 @@ TRADE_COLUMNS = ["trade_id", "slug", "entry_date", "entry_px", "stop0", "exit_da
 EQUITY_COLUMNS = ["date", "equity", "btc_equity", "drawdown", "open_trades"]
 PART_COLUMNS = {"Liquidity": "liquidity", "Volatility": "volatility", "Drawdown": "drawdown",
                 "Tail risk": "tail_risk"}
+# (high, low) per part. Every part rank is higher = healthier, so the high phrase is the good one.
+WHY_PHRASES = {
+    "Liquidity": ("deep liquidity", "thin trading"),
+    "Volatility": ("calm prices", "large swings"),
+    "Drawdown": ("small drawdowns", "deep drawdowns"),
+    "Tail risk": ("mild crash days", "heavy crash days"),
+}
+WEAK_BELOW = 50.0  # a part rank below this may be called weak; at or above it, strong (Ruling W1)
+
+
+EXTRAS = ("prism_market", "dmv_reads")
 
 
 class StaleData(Exception):
@@ -70,6 +100,26 @@ class Outputs:
     watchlist: pd.DataFrame
     trades: pd.DataFrame
     equity: pd.DataFrame
+    # The extras. None means "failed this run": the writer leaves the table untouched (see compute()).
+    prism_market: pd.DataFrame | None = field(default_factory=lambda: pd.DataFrame(columns=PRISM_MARKET_COLUMNS))
+    dmv_reads: pd.DataFrame | None = field(default_factory=lambda: pd.DataFrame(columns=DMV_COLUMNS))
+
+    @property
+    def failed_extras(self) -> list[str]:
+        return [name for name in EXTRAS if getattr(self, name) is None]
+
+
+@dataclass(frozen=True)
+class TrendChoices:
+    long_share: float
+    strong: tuple[float, float, float, float]  # (up_ret, up_slope, down_ret, down_slope), trend.direction's order
+
+
+def load_trend_choices(path: Path = TREND_CHOICES) -> TrendChoices:
+    ch = json.loads(Path(path).read_text())
+    s = ch["strong"]
+    return TrendChoices(float(ch["long_share"]), (float(s["up_return_cut"]), float(s["up_slope_cut"]),
+                                                  float(s["down_return_cut"]), float(s["down_slope_cut"])))
 
 
 def load_rules(path: Path = FROZEN_RULES) -> Config:
@@ -179,15 +229,78 @@ def check_fresh(ohlcv: pd.DataFrame, today: date, held_slugs=()) -> list[str]:
     return missing
 
 
-def prism_ranks(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
-    """prism.research.build_panel's rank steps on OHLCV alone (no DMV, on-chain or news parts)."""
+def _parts(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
+    """prism.features.price_parts with history_days counted from first_seen."""
     parts = price_parts(ohlcv)
     missing = sorted(set(parts["slug"]) - set(seen.index))
     if missing:
         raise ValueError(f"first_seen has no date for {len(missing)} slugs, e.g. {missing[:5]}")
     seen = pd.Series(utc_days(seen).to_numpy(), index=seen.index)
     parts["history_days"] = (parts["date"] - parts["slug"].map(seen)).dt.days
-    return part_ranks(parts, daily_universe(ohlcv), LONG_SHARE)
+    return parts
+
+
+def prism_ranks(ohlcv: pd.DataFrame, seen: pd.Series) -> pd.DataFrame:
+    """prism.research.build_panel's rank steps on OHLCV alone (no DMV, on-chain or news parts)."""
+    return part_ranks(_parts(ohlcv, seen), daily_universe(ohlcv), LONG_SHARE)
+
+
+def why_text(ranks) -> str | None:
+    """'{strengths}, but {weakness}.' from the two highest part ranks and the lowest (Ruling W1: never claim
+    what the ranks do not support). A top part is a strength, named by its high phrase, only at rank >= 50;
+    with none it reads 'No standout strengths; {weakness}.' The lowest part takes its low phrase only below
+    50, else '{part} is its relative weak spot'. A missing part is skipped and a tie keeps WHY_PHRASES'
+    order. None with fewer than two parts; no weakness clause with only two."""
+    have = [(p, float(ranks[p])) for p in WHY_PHRASES if p in ranks and pd.notna(ranks[p])]
+    if len(have) < 2:
+        return None
+    order = sorted(have, key=lambda kv: -kv[1])
+    strengths = " and ".join(WHY_PHRASES[p][0] for p, r in order[:2] if r >= WEAK_BELOW)
+    weakness = None
+    if len(order) > 2:
+        p, r = order[-1]
+        weakness = WHY_PHRASES[p][1] if r < WEAK_BELOW else f"{p.lower()} is its relative weak spot"
+    if not strengths:
+        text = "No standout strengths" + (f"; {weakness}" if weakness else "")
+    else:
+        text = strengths + (f", but {weakness}" if weakness else "")
+    return text[0].upper() + text[1:] + "."
+
+
+def prism_market(as_of, g: pd.DataFrame, parts_day: pd.DataFrame) -> pd.DataFrame:
+    """One row: graded coins, the share of them in a crash (raw close more than 50% below the 90-day high
+    close, prism.grade.market_health), and the median grade."""
+    as_of = pd.Timestamp(as_of)
+    graded = g["status"] == "graded"
+    crash = market_health(parts_day, g)
+    return pd.DataFrame([{
+        "date": as_of, "n_graded": int(graded.sum()), "crash_share": float(crash.get(as_of, np.nan)),
+        "median_grade": float(g.loc[graded, "grade"].median()),
+    }], columns=PRISM_MARKET_COLUMNS)
+
+
+def dmv_reads(frame: pd.DataFrame, ranks_day: pd.DataFrame, seen: pd.Series, as_of,
+              choices: TrendChoices) -> pd.DataFrame:
+    """Trend, trend quality, risk-adjusted return and the direction word on as_of for the coins
+    trend.reads.graded_for_trend keeps (Prism-graded, 90+ days of history), ranked among them.
+
+    The adapter: features from the frame's last TREND_LOOKBACK_DAYS; ranks_day (production's Prism ranks
+    for as_of) as the panel; first_seen as each slug's first OHLCV row."""
+    as_of = pd.Timestamp(as_of)
+    recent = frame[(frame["date"] >= as_of - pd.Timedelta(days=TREND_LOOKBACK_DAYS)) & (frame["date"] <= as_of)]
+    feats = window_features(recent)
+    feats = feats[feats["date"] == as_of].reset_index(drop=True)
+    first = pd.DataFrame({"slug": seen.index, "date": utc_days(seen).to_numpy()})
+    panel = ranks_day.reset_index(drop=True)
+    g = panel[["slug", "date"]].assign(graded=graded_for_trend(panel, first).to_numpy(bool))
+    g = feats[["slug", "date"]].merge(g, on=["slug", "date"], how="left", validate="one_to_one")
+    graded = pd.Series(g["graded"].astype("boolean").fillna(False).to_numpy(bool), index=feats.index)
+    r = reads(feats, graded, panel, choices.long_share)
+    out = pd.DataFrame({
+        "date": as_of, "slug": feats["slug"], "trend": r["trend_c"], "trend_quality": r["base_vol"],
+        "risk_adj_return": r["rar_c"], "direction": direction(feats, choices.long_share, choices.strong),
+    }, columns=DMV_COLUMNS)
+    return out[graded.to_numpy()].sort_values("slug", ignore_index=True)
 
 
 def _status(g: pd.DataFrame) -> pd.Series:
@@ -228,10 +341,22 @@ def _sim_tables(res, inp, live_start, as_of):
     return trades, equity
 
 
+def _guarded(name: str, build):
+    try:
+        return build()
+    except Exception:
+        log.exception("%s failed; the signals tables are still written and %s is left as it was", name, name)
+        return None
+
+
 def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *,
-            first_seen: pd.Series, sha: str = "unknown") -> Outputs:
-    """The five tables for as_of. ohlcv must reach back to live_start - HISTORY_DAYS; first_seen is
-    each slug's first date with close > 0 over its whole history (see first_seen())."""
+            first_seen: pd.Series, sha: str = "unknown", trend: TrendChoices | None = None) -> Outputs:
+    """The tables for as_of. ohlcv must reach back to live_start - HISTORY_DAYS; first_seen is each slug's
+    first date with close > 0 over its whole history (see first_seen()). trend defaults to the stored
+    choices (load_trend_choices()).
+
+    prism_market and dmv_reads are descriptive extras and must never stop the signals: each is computed in
+    a guarded block, and a failure logs the traceback and leaves that field None (Outputs.failed_extras)."""
     if rules.book != "long":
         raise ValueError(f"only long books ship, got {rules.name}")
     as_of, live_start = pd.Timestamp(as_of), pd.Timestamp(live_start)
@@ -246,13 +371,20 @@ def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *
     if today_rows.empty:
         raise StaleData(f"no OHLCV rows for {as_of.date()}")
 
-    ranks = prism_ranks(frame, first_seen)
+    parts = _parts(frame, first_seen)
+    ranks = part_ranks(parts, daily_universe(frame), LONG_SHARE)
     grades = daily_grades(ranks)
     day = ranks[ranks["date"] == as_of]
     g = grade(day, W)
+    why = pd.Series([why_text(r) for r in day[list(PART_COLUMNS)].to_dict("records")], index=day.index,
+                    dtype=object).where(g["status"] == "graded")
     prism_scores = pd.DataFrame({"date": as_of, "slug": g["slug"], "grade": g["grade"], "status": _status(g),
-                                 **{c: day[p] for p, c in PART_COLUMNS.items()}}, columns=PRISM_COLUMNS)
+                                 **{c: day[p] for p, c in PART_COLUMNS.items()}, "why": why},
+                                columns=PRISM_COLUMNS)
     prism_scores = prism_scores.sort_values("slug", ignore_index=True)
+    prism_mkt = _guarded("prism_market", lambda: prism_market(as_of, g, parts[parts["date"] == as_of]))
+    reads_day = _guarded("dmv_reads", lambda: dmv_reads(
+        frame, day, first_seen, as_of, load_trend_choices() if trend is None else trend))
 
     inp = inputs_from_ohlcv(frame, grades)
     if not inp.universe.loc[as_of].any():
@@ -299,4 +431,4 @@ def compute(ohlcv: pd.DataFrame, as_of: date, live_start: date, rules: Config, *
         log.warning("held coins without a row for %s: %s", as_of.date(), late)
         market["stale_held"] = ",".join(late)
     trades, equity = _sim_tables(res, inp, live_start, as_of)
-    return Outputs(prism_scores, market, watchlist, trades, equity)
+    return Outputs(prism_scores, market, watchlist, trades, equity, prism_mkt, reads_day)

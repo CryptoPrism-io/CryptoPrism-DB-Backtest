@@ -114,6 +114,19 @@ def test_rewind_is_refused_rerun_allowed(fake):
     assert run.main(["--as-of", "2024-06-30"]) == 0
 
 
+def test_failed_extra_still_writes_the_signals_and_exits_1(fake, monkeypatch, capsys):
+    def boom(*args, **kwargs):
+        raise ValueError("bad data day")
+    monkeypatch.setattr(daily, "dmv_reads", boom)
+    assert run.main(["--as-of", "2024-06-30"]) == 1
+    outputs, _ = fake.writes[0]
+    assert outputs.dmv_reads is None and outputs.failed_extras == ["dmv_reads"]
+    assert len(outputs.prism_market) == 1 and len(outputs.market) == 1 and len(outputs.equity) > 0
+    out = capsys.readouterr().out
+    assert "dmv_reads=FAILED" in out and "::error::extras failed and were not written: dmv_reads" in out
+    assert run.main(["--as-of", "2024-06-30", "--dry-run"]) == 1
+
+
 def test_partial_as_of_fails_and_writes_nothing(fake, mkt):
     fake.state = State(pd.Timestamp("2024-06-01"), True, pd.Timestamp("2024-06-28"))
     fake.ohlcv = mkt[~((mkt["timestamp"] == AS_OF.tz_localize("UTC")) & (mkt["slug"].str.startswith("n0")))]
