@@ -7,6 +7,10 @@ name: Signals weekly
 on:
   schedule:
     - cron: "0 5 * * 1" # Mondays 05:00 UTC, after the daily job (03:30 UTC) has written Sunday
+    # backups: GitHub often delays or drops scheduled runs. Each reports the same week, and the plan job skips
+    # when that week's branch (weekly/YYYY-WW) or report already exists, so a backup never duplicates.
+    - cron: "0 11 * * 1" # Mondays 11:00 UTC
+    - cron: "0 5 * * 2" # Tuesdays 05:00 UTC (still the last complete week; monthly if Monday was the first)
   workflow_dispatch:
     inputs:
       today:
@@ -32,27 +36,28 @@ jobs:
       today: ${{ steps.p.outputs.today }}
       month: ${{ steps.p.outputs.month }}
       monthly: ${{ steps.p.outputs.monthly }}
+      skip: ${{ steps.p.outputs.skip }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - id: p
         shell: bash
         env:
           TODAY: ${{ inputs.today }}
+          EVENT: ${{ github.event_name }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.monthly }}
         run: |
           set -euo pipefail
           today=$(date -u -d "${TODAY:-now}" +%F)
-          monthly=false
-          # first Monday of the month: a Monday on day 1..7
-          if [ "$(date -u -d "$today" +%u)" = 1 ] && [ "$(date -u -d "$today" +%-d)" -le 7 ]; then monthly=true; fi
-          if [ "$FORCE" = "true" ]; then monthly=true; fi
-          echo "today=$today" >> "$GITHUB_OUTPUT"
-          echo "month=$(date -u -d "$today" +%Y-%m)" >> "$GITHUB_OUTPUT"
-          echo "monthly=$monthly" >> "$GITHUB_OUTPUT"
-          echo "today=$today monthly=$monthly"
+          args=(--today "$today" --event "$EVENT")
+          if [ "$FORCE" = "true" ]; then args+=(--force-monthly); fi
+          python -m production.weekly_schedule "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
   monthly:
     needs: plan
-    if: needs.plan.outputs.monthly == 'true'
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.monthly == 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 300
@@ -109,7 +114,7 @@ jobs:
   weekly:
     needs: [plan, monthly]
     # runs after the re-research, or right away when it is skipped; a failed re-research does not stop it
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
