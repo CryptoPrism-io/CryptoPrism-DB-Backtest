@@ -1,4 +1,4 @@
-"""dbcp I/O for the daily job: OHLCV reads, the schema, and one-transaction upserts of the five tables.
+"""dbcp I/O for the daily job: OHLCV reads, the schema, and one-transaction upserts of the job's tables.
 
 Every function takes a SQLAlchemy Engine. Sessions run in UTC, so `(timestamp AT TIME ZONE 'UTC')::date`
 gives the UTC day whether the column is timestamptz or naive, as prism/pull.py reads it in research.
@@ -13,8 +13,8 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Engine
 
-from production.daily import (EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, TRADE_COLUMNS, WATCHLIST_COLUMNS,
-                              Outputs)
+from production.daily import (DMV_COLUMNS, EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, PRISM_MARKET_COLUMNS,
+                              TRADE_COLUMNS, WATCHLIST_COLUMNS, Outputs)
 from production.state import State, resolve_live_start
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,8 @@ TABLES = [
     ("signals_watchlist", "watchlist", WATCHLIST_COLUMNS, ("date", "slug"), "date"),
     ("signals_trades", "trades", TRADE_COLUMNS, ("trade_id",), "entry_date"),
     ("signals_equity", "equity", EQUITY_COLUMNS, ("date",), "date"),
+    ("prism_market", "prism_market", PRISM_MARKET_COLUMNS, ("date",), "date"),
+    ("dmv_reads", "dmv_reads", DMV_COLUMNS, ("date", "slug"), "date"),
 ]
 DATE_COLUMNS = {"date", "entry_date", "exit_date"}
 # Tables whose whole live window is rewritten each run, so revised marks (Ruling P1) and open-trade
@@ -152,7 +154,7 @@ def _log_revisions(c, equity: pd.DataFrame, live_start) -> None:
 
 
 def upsert(engine: Engine, outputs: Outputs, live_start=None) -> dict[str, int]:
-    """Write the five tables, and on the first run signals_meta's live_start, in one transaction: all or
+    """Write the TABLES, and on the first run signals_meta's live_start, in one transaction: all or
     nothing. as_of is the market row's date; live_start defaults to the first equity date (the simulator
     starts the book on it). The state rules (production.state) are checked again inside the transaction
     and raise StateError before anything is written."""

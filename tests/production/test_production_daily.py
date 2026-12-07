@@ -138,7 +138,7 @@ def test_outputs_have_the_table_columns(bull):
     _, out = bull
     assert isinstance(out, Outputs)
     assert list(out.prism_scores) == ["date", "slug", "grade", "status", "liquidity", "volatility", "drawdown",
-                                      "tail_risk"]
+                                      "tail_risk", "why"]
     assert list(out.market) == ["date", "mode", "window_open", "n_breakouts", "btc_close", "btc_ma200",
                                 "rules_version", "stale_held", "coverage"]
     assert list(out.watchlist) == ["date", "slug", "symbol", "strength", "ref_price", "atr14", "stop",
@@ -237,7 +237,7 @@ def test_point_in_time(bull):
     extra[["open", "high", "low", "close"]] *= 25.0  # spikes that a look-ahead would clean or trade on
     extra["volume"] *= 50
     after = run(pd.concat([m, extra], ignore_index=True))
-    for name in ("prism_scores", "market", "watchlist", "trades", "equity"):
+    for name in ("prism_scores", "market", "watchlist", "trades", "equity", "prism_market", "dmv_reads"):
         pd.testing.assert_frame_equal(getattr(after, name), getattr(out, name))
 
 

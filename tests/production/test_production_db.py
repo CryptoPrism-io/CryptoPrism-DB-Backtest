@@ -13,15 +13,15 @@ pytest.importorskip("psycopg2", reason="psycopg2-binary is in requirements.txt, 
 
 from production import daily, db, run  # noqa: E402
 from production.state import StateError  # noqa: E402
-from production.daily import (EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS, TRADE_COLUMNS,  # noqa: E402
-                              WATCHLIST_COLUMNS, Outputs, pick_as_of)
+from production.daily import (DMV_COLUMNS, EQUITY_COLUMNS, MARKET_COLUMNS, PRISM_COLUMNS,  # noqa: E402
+                              PRISM_MARKET_COLUMNS, TRADE_COLUMNS, WATCHLIST_COLUMNS, Outputs, pick_as_of)
 from tests.production.test_production_daily import AS_OF, HISTORY_DAYS, LIVE, market  # noqa: E402
 
 SCHEMA = "signals_test"
 TABLES = ["prism_scores", "signals_market", "signals_watchlist", "signals_trades", "signals_equity",
-          "signals_meta"]
+          "signals_meta", "prism_market", "dmv_reads"]
 PKS = {"signals_meta": "key", "prism_scores": "date, slug", "signals_market": "date", "signals_watchlist": "date, slug",
-       "signals_trades": "trade_id", "signals_equity": "date"}
+       "signals_trades": "trade_id", "signals_equity": "date", "prism_market": "date", "dmv_reads": "date, slug"}
 D = pd.Timestamp
 
 
@@ -52,7 +52,10 @@ def outputs(as_of="2026-12-05", live="2026-12-01", window=True, trades=None, equ
     prism = pd.DataFrame({"date": as_of, "slug": ["aaa", "bbb", "usdt"], "grade": [70.0, 55.5, np.nan],
                           "status": ["graded", "graded", "pegged"], "liquidity": [0.9, 0.5, np.nan],
                           "volatility": [0.2, 0.4, np.nan], "drawdown": [0.3, 0.1, np.nan],
-                          "tail_risk": [0.5, 0.6, np.nan]}, columns=PRISM_COLUMNS)
+                          "tail_risk": [0.5, 0.6, np.nan],
+                          "why": ["Deep liquidity and mild crash days, but deep drawdowns.",
+                                  "Mild crash days and deep liquidity, but deep drawdowns.", None]},
+                         columns=PRISM_COLUMNS)
     mk = pd.DataFrame([{"date": as_of, "mode": "bull", "window_open": window, "n_breakouts": np.int64(window),
                         "btc_close": 95000.5, "btc_ma200": 80000.25, "rules_version": "A-B-k3-f50-L@abc1234",
                         "stale_held": "", "coverage": 0.998}], columns=MARKET_COLUMNS)
@@ -71,7 +74,12 @@ def outputs(as_of="2026-12-05", live="2026-12-01", window=True, trades=None, equ
     eq = pd.DataFrame({"date": days, "equity": 100.0 + np.arange(len(days)) + equity_shift,
                        "btc_equity": 100.0 - np.arange(len(days)), "drawdown": 0.0,
                        "open_trades": np.ones(len(days), dtype=np.int64)}, columns=EQUITY_COLUMNS)
-    return Outputs(prism, mk, wl, tr, eq)
+    pm = pd.DataFrame([{"date": as_of, "n_graded": np.int64(2), "crash_share": 0.5, "median_grade": 62.75}],
+                      columns=PRISM_MARKET_COLUMNS)
+    dmv = pd.DataFrame({"date": as_of, "slug": ["aaa", "bitcoin"], "trend": [80.0, 20.0],
+                        "trend_quality": [35.5, 64.5], "risk_adj_return": [50.0, np.nan],
+                        "direction": ["Strong uptrend", "Sideways"]}, columns=DMV_COLUMNS)
+    return Outputs(prism, mk, wl, tr, eq, pm, dmv)
 
 
 def state(engine):
@@ -101,7 +109,7 @@ def test_upsert_twice_same_state(fresh):
     counts = db.upsert(fresh, out)
     assert state(fresh)["signals_meta"][["key", "value"]].values.tolist() == [["live_start", "2026-12-01"]]
     assert counts == {"prism_scores": 3, "signals_market": 1, "signals_watchlist": 1, "signals_trades": 2,
-                      "signals_equity": 5}
+                      "signals_equity": 5, "prism_market": 1, "dmv_reads": 2}
     first = state(fresh)
     db.upsert(fresh, out)
     assert_same(state(fresh), first)
@@ -156,6 +164,50 @@ def test_rerun_same_day_drops_rows_it_no_longer_has(fresh):
     assert s["prism_scores"]["slug"].tolist() == ["aaa", "usdt"]
     assert s["signals_market"]["window_open"].tolist() == [False]
 
+
+
+def test_rerun_same_state(fresh):
+    """prism_market, dmv_reads and prism_scores.why: written in the same transaction, rerun-identical, and a
+    rerun of the day drops a read it no longer has; earlier days are kept."""
+    db.upsert(fresh, outputs())
+    db.upsert(fresh, outputs(as_of="2026-12-06"))
+    first = state(fresh)
+    db.upsert(fresh, outputs(as_of="2026-12-06"))
+    assert_same(state(fresh), first)
+    assert first["prism_market"]["date"].astype(str).tolist() == ["2026-12-05", "2026-12-06"]
+    assert first["prism_market"]["n_graded"].tolist() == [2, 2]
+    dmv = first["dmv_reads"].set_index(["date", "slug"])
+    assert len(dmv) == 4 and dmv["risk_adj_return"].isna().sum() == 2
+    why = first["prism_scores"].set_index("slug")["why"]
+    assert why.loc["usdt"].isna().all() and why.loc["aaa"].notna().all()
+
+    fewer = outputs(as_of="2026-12-06")
+    fewer.dmv_reads = fewer.dmv_reads[fewer.dmv_reads["slug"] != "aaa"]
+    db.upsert(fresh, fewer)
+    s = state(fresh)
+    assert s["dmv_reads"][["date", "slug"]].astype(str).values.tolist() == [
+        ["2026-12-05", "aaa"], ["2026-12-05", "bitcoin"], ["2026-12-06", "bitcoin"]]
+
+    bad = outputs(as_of="2026-12-06", equity_shift=1.0)
+    bad.dmv_reads.loc[0, "slug"] = None  # the last table fails: everything before it rolls back
+    with pytest.raises(sa.exc.IntegrityError):
+        db.upsert(fresh, bad)
+    assert_same(state(fresh), s)
+
+
+def test_schema_adds_why_to_an_existing_prism_scores(fresh):
+    with fresh.begin() as c:
+        c.exec_driver_sql("DROP TABLE prism_scores")
+        c.exec_driver_sql("CREATE TABLE prism_scores (date date NOT NULL, slug text NOT NULL, grade double precision, "
+                          "status text NOT NULL, liquidity double precision, volatility double precision, "
+                          "drawdown double precision, tail_risk double precision, PRIMARY KEY (date, slug))")
+        c.exec_driver_sql("INSERT INTO prism_scores VALUES ('2026-12-04', 'aaa', 70, 'graded', 1, 1, 1, 1)")
+    db.apply_schema(fresh)
+    db.upsert(fresh, outputs())
+    ps = state(fresh)["prism_scores"]
+    assert list(ps.columns) == PRISM_COLUMNS
+    assert ps["date"].astype(str).tolist() == ["2026-12-04", "2026-12-05", "2026-12-05", "2026-12-05"]
+    assert pd.isna(ps["why"].iloc[0]) and ps["why"].iloc[1].startswith("Deep liquidity")
 
 # reads --------------------------------------------------------------------------------------------
 

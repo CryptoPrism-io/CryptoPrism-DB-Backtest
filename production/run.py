@@ -1,4 +1,4 @@
-"""The daily job: read dbcp, compute the five tables, write them in one transaction.
+"""The daily job: read dbcp, compute the tables, write them in one transaction.
 
     python -m production.run [--as-of YYYY-MM-DD] [--live-start YYYY-MM-DD] [--dry-run]
 
@@ -38,9 +38,11 @@ def summary(outputs, as_of, live_start, first_run, dry_run) -> str:
         lines = [
             f"as_of={as_of.date()} live_start={live_start.date()} first_run={first_run} dry_run={dry_run}",
             "rows: " + ", ".join(f"{name}={len(getattr(outputs, name))}"
-                                 for name in ("prism_scores", "market", "watchlist", "trades", "equity")),
+                                 for name in ("prism_scores", "market", "watchlist", "trades", "equity",
+                                              "prism_market", "dmv_reads")),
             "graded coins: " + str(int((outputs.prism_scores["status"] == "graded").sum())),
             "market:", outputs.market.to_string(index=False),
+            "prism market:", outputs.prism_market.to_string(index=False),
             "watchlist:",
             outputs.watchlist.drop(columns=["trail_rule", "label"]).to_string(index=False)
             if len(outputs.watchlist) else "(empty: window closed)",
