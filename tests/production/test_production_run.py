@@ -154,3 +154,10 @@ def test_the_day_can_still_be_rewritten_by_hand(fake):
     assert run.main([]) == 0
     assert run.main(["--skip-if-done", "--as-of", "2024-06-30"]) == 0
     assert len(fake.writes) == 2
+
+
+def test_a_price_feed_that_stopped_still_fails_the_scheduled_run(fake, monkeypatch):
+    fake.state = State(pd.Timestamp("2024-06-01"), True, AS_OF)
+    fake.done = True
+    monkeypatch.setattr(fake, "utc_today", lambda: (AS_OF + pd.Timedelta(days=16)).date())
+    assert run.main(["--skip-if-done"]) == 1
