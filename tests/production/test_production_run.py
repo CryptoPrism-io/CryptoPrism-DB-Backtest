@@ -29,6 +29,7 @@ class FakeDB:
     def __init__(self, ohlcv):
         self.ohlcv, self.writes, self.schema = ohlcv, [], 0
         self.state = State(None, False, None)
+        self.done = False
 
     def engine_from_env(self):
         return "engine"
@@ -38,6 +39,9 @@ class FakeDB:
 
     def read_record_state(self, engine):
         return self.state
+
+    def day_is_done(self, engine, last_written):
+        return self.done
 
     def read_first_seen(self, engine):
         return first_seen(self.ohlcv)
@@ -134,3 +138,19 @@ def test_partial_as_of_fails_and_writes_nothing(fake, mkt):
     assert fake.writes == []
     # without --as-of the partial day is skipped for the day before
     assert run.main(["--dry-run"]) == 0
+
+
+def test_a_scheduled_run_with_nothing_new_reads_no_prices(fake, monkeypatch, capsys):
+    fake.state = State(pd.Timestamp("2024-06-01"), True, AS_OF)
+    fake.done = True
+    monkeypatch.setattr(fake, "read_ohlcv", lambda *args: pytest.fail("read the price history"))
+    assert run.main(["--skip-if-done"]) == 0
+    assert fake.writes == [] and "nothing to do: 2024-06-30" in capsys.readouterr().out
+
+
+def test_the_day_can_still_be_rewritten_by_hand(fake):
+    fake.state = State(pd.Timestamp("2024-06-01"), True, AS_OF)
+    fake.done = True
+    assert run.main([]) == 0
+    assert run.main(["--skip-if-done", "--as-of", "2024-06-30"]) == 0
+    assert len(fake.writes) == 2

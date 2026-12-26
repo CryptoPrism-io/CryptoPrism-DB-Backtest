@@ -61,6 +61,8 @@ def main(argv=None) -> int:
     p.add_argument("--as-of", help="YYYY-MM-DD; default: the latest complete OHLCV date")
     p.add_argument("--live-start", help="YYYY-MM-DD, first run only; default: as_of")
     p.add_argument("--dry-run", action="store_true", help="compute and print, write nothing")
+    p.add_argument("--skip-if-done", action="store_true",
+                   help="stop at once when the newest OHLCV day is already written (the scheduled runs)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -69,6 +71,9 @@ def main(argv=None) -> int:
     try:
         today = pd.Timestamp(args.as_of) if args.as_of else pd.Timestamp(db.utc_today())
         state = db.read_record_state(engine)
+        if args.skip_if_done and not args.as_of and db.day_is_done(engine, state.last_date):
+            print(f"nothing to do: {state.last_date.date()} is the newest OHLCV day and is already written")
+            return 0
         stored = state.live_start
         flag = pd.Timestamp(args.live_start) if args.live_start else None
         # with nothing stored, live_start is the flag or as_of, which is at most MAX_LAG_DAYS before today
