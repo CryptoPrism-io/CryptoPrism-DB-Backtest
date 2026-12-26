@@ -4,7 +4,8 @@ on:
   schedule:
     # Every 2 hours: DB-D's "00:30 UTC" chain has been starting as late as ~08:00 UTC (GitHub
     # schedule delays), so one fixed time could run before the day's prices land. Runs are
-    # idempotent and refuse rewinds, so a run with no new complete day rewrites the same rows.
+    # idempotent and refuse rewinds. A run with no new day stops before it reads the price history;
+    # start one by hand (dry_run unticked) to rewrite a day whose prices were corrected.
     - cron: "20 */2 * * *"
   workflow_dispatch:
     inputs:
@@ -48,10 +49,12 @@ jobs:
           # a scheduled run writes; a dispatch is dry unless dry_run is unticked
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           AS_OF: ${{ inputs.as_of }}
+          EVENT: ${{ github.event_name }}
         run: |
           args=()
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ -n "$AS_OF" ]; then args+=(--as-of "$AS_OF"); fi
+          if [ "$EVENT" = "schedule" ]; then args+=(--skip-if-done); fi
           python -m production.run "${args[@]}" 2>&1 | tee signals_summary.txt
       - name: Upload summary
         if: always()

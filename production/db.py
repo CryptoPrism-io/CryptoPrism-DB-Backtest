@@ -55,7 +55,7 @@ def engine_from_env(read_only: bool = False) -> Engine:
                      database=os.environ["DB_NAME"])
     session = READ_ONLY_SESSION if read_only else UTC_SESSION
     return create_engine(url, connect_args={"sslmode": "require", "connect_timeout": 30, **session},
-                         pool_pre_ping=True)
+                         pool_pre_ping=True, executemany_mode="values_plus_batch")
 
 
 def engine_from_url(url: str, read_only: bool = False) -> Engine:
@@ -102,6 +102,20 @@ def read_first_seen(engine: Engine) -> pd.Series:
     with engine.connect() as c:
         df = pd.read_sql(sql, c)
     return pd.Series(_days(df["date"]).to_numpy(), index=df["slug"].to_numpy(), name="date")
+
+
+def day_is_done(engine: Engine, last_written) -> bool:
+    """Whether every table already holds the newest OHLCV day, so a scheduled run has nothing to add."""
+    if last_written is None:
+        return False
+    with engine.connect() as c:
+        newest = c.execute(text(
+            f"SELECT {UTC_DAY} FROM {OHLCV_TABLE} ORDER BY timestamp DESC LIMIT 1")).scalar()
+        if newest is None or pd.Timestamp(newest) != pd.Timestamp(last_written):
+            return False
+        return bool(c.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM prism_market WHERE date = :d) "
+            "AND EXISTS (SELECT 1 FROM dmv_reads WHERE date = :d)"), {"d": newest}).scalar())
 
 
 def read_ohlcv(engine: Engine, start, end) -> pd.DataFrame:
